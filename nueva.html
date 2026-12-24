@@ -47,9 +47,9 @@ button{font:inherit;color:inherit}
 /* navegación */
 nav.pestanas{position:fixed;left:0;right:0;bottom:0;background:var(--superficie);border-top:1px solid var(--linea);
   padding:6px 8px calc(6px + env(safe-area-inset-bottom,0px));z-index:5}
-nav.pestanas .fila{display:flex;gap:2px;overflow-x:auto;max-width:680px;margin:0 auto;scrollbar-width:none}
+nav.pestanas .fila{display:flex;gap:2px;overflow-x:auto;max-width:800px;margin:0 auto;scrollbar-width:none}
 nav.pestanas .fila::-webkit-scrollbar{display:none}
-nav.pestanas button{flex:0 0 auto;border:0;background:none;padding:8px 11px;border-radius:var(--r1);font-size:13.5px;color:var(--pizarra);cursor:pointer;white-space:nowrap}
+nav.pestanas button{flex:0 0 auto;border:0;background:none;padding:8px 9px;border-radius:var(--r1);font-size:13.5px;color:var(--pizarra);cursor:pointer;white-space:nowrap}
 nav.pestanas button[aria-current="page"]{background:var(--suave);color:var(--tinta);font-weight:600}
 nav.pestanas button.luego{opacity:.55}
 /* hoy */
@@ -270,7 +270,8 @@ __LEG.P={};
   P.catsIngreso=function(){return {nomina:'Nómina',ipt:'IPT o pensión',dividendo:'Dividendo',rend:'Rendimiento',extra:'Extraordinario',otro2:'Otro'};};
   P.rangos=function(){
     const t=new Date(), y=t.getFullYear(), M=ahorroMonthly();
-    return {'12m':[primerDiaHaceNMeses(12).slice(0,7),ultimoDiaMesAnterior().slice(0,7)],
+    return {mes:[mesHoy(),mesHoy()],   // v172
+      '12m':[primerDiaHaceNMeses(12).slice(0,7),ultimoDiaMesAnterior().slice(0,7)],
       anio:[y+'-01',y+'-12'],anterior:[(y-1)+'-01',(y-1)+'-12'],
       todo:[(M.length?M[0].month:'2015-01'),mesHoy()]};
   };
@@ -306,9 +307,10 @@ __LEG.P={};
     const avgTot=gastoBaseMes+(meses?irpfAnual/meses*(meses/12):0);
     const colchon=avgTot>0?d.cash/avgTot:0;
     const AU=autonomiaDetalle(gastoBaseMes,d.cash,d.pat);
+    const AUP=(function(){try{return autonomiaConPension(gastoBaseMes,d.cash,d.pat);}catch(e){fallo('motor',e);return null;}})();   // v172
     const pct=(a,b)=>b?(a-b)/b:null;
     const totConIRPF=Math.max(0,d.totCat-irpfEnVentana)+irpfAnual*(meses/12);
-    return {colchon,avgTot,gastoBaseMes,irpfAnual,irpfPagos,IPT,AU,
+    return {colchon,avgTot,gastoBaseMes,irpfAnual,irpfPagos,IPT,AU,AUP,
       autonomiaSinIpt:gastoBaseMes>0?d.pat/gastoBaseMes:0,
       yoy:d.yoyOk?{p:pct(d.yoyCur,d.yoyPrev),cur:d.yoyPrevKey?d.lastClosed:null,prev:d.yoyPrevKey}:null,
       y12:d.cmpOk?{p:pct(d.sum12,d.sumPrev12)}:null,covStart:d.covStart,
@@ -346,7 +348,7 @@ __LEG.P={};
   P.recibos=function(){
     const fiscales=new Set(fiscalPagos().map(x=>x.name));
     return detectReceipts().filter(r=>!esPagoIRPF(r.name)&&!fiscales.has(r.name)).map(r=>({name:r.name,cat:r.cat,label:CAT_LABELS[r.cat]||r.cat,
-      n:r.count,last:r.lastDate,lastAmt:r.lastAmt,avg:r.avgAmt,per:r.label,next:r.next}));
+      n:r.count,last:r.lastDate,lastAmt:r.lastAmt,avg:r.avgAmt,per:r.label,next:r.next,atrasado:!!r.atrasado,ver:r.ver||r.name}));
   };
   // ── Movimientos, con todo lo que se puede hacer con cada uno ──
   P.movs=function(){
@@ -708,7 +710,7 @@ __LEG.P.accionesLista=function(){ return (cfg.stocks||[]).map(s=>({id:s.id,name:
     return {pat,cash,inv,ap,J:{fecha:J.fecha,nombre:J.nombre,escenario:J.escenario},meses,cortes,tasas,
       aportado:ap.v*meses,desde:{y:rec.year,m:rec.month}};
   };
-  P.autonomia=function(){ const S=P.salud(); return S?{AU:S.AU,gastoBaseMes:S.gastoBaseMes,sinIpt:S.autonomiaSinIpt,IPT:S.IPT}:null; };
+  P.autonomia=function(){ const S=P.salud(); return S?{AU:S.AU,AUP:S.AUP,gastoBaseMes:S.gastoBaseMes,sinIpt:S.autonomiaSinIpt,IPT:S.IPT}:null; };
 })(__LEG.P);
 
 // ── DECISIONES ───────────────────────────────────────────────────────
@@ -785,6 +787,51 @@ __LEG.P.accionesLista=function(){ return (cfg.stocks||[]).map(s=>({id:s.id,name:
     expenseLog.forEach(x=>{ if(String(x.date||'')>h)out.push({t:'g',date:x.date,amt:+x.amt||0,nombre:String(x.name||'')}); });
     balanceLog.forEach(b=>{ if(String(b.date||'')>h)out.push({t:'s',date:b.date,amt:+b.amount||0,nombre:'saldo de '+nomCta(b.refId)}); });
     return out.sort((a,b)=>String(a.date).localeCompare(String(b.date)));
+  };
+  // v172 · Corregir o borrar lo apuntado: saldos, aportaciones a fondos, compras
+  // y ventas de acciones y meses guardados (los gastos e ingresos, en Entra y sale)
+  P.corrLista=function(tipo,ref){
+    const L0={account:cfg.accounts,fund:cfg.funds,broker:cfg.brokers,debt:cfg.debts,stock:cfg.stocks};
+    const nom=(t,id)=>{ const o=((L0[t]||[]).concat(cfg.accounts||[],cfg.funds||[],cfg.brokers||[],cfg.stocks||[])).find(a=>a&&a.id===id); return o?(o.name||id):id; };
+    const desc=(a,b)=>String(b.date||'').localeCompare(String(a.date||''));
+    if(tipo==='saldos')return balanceLog.filter(b=>!ref||b.refId===ref).slice().sort(desc)
+      .map(b=>({id:b.id,date:b.date,que:nom(b.refType,b.refId),amount:+b.amount||0,src:b.src||''}));
+    if(tipo==='aport')return transactions.filter(t=>t.type==='fund_aport'&&(!ref||(t.fundId||t.stockId)===ref)).slice().sort(desc)
+      .map(t=>({id:t.id,date:t.date,que:nom('fund',t.fundId||t.stockId),amount:+t.amount||0,parts:t.participaciones!=null?+t.participaciones:null}));
+    if(tipo==='ops')return transactions.filter(t=>(t.type==='buy'||t.type==='sell')&&(!ref||t.stockId===ref)).slice().sort(desc)
+      .map(t=>({id:t.id,date:t.date,type:t.type,que:t.stockName||t.name||t.stockId,shares:+t.shares||0,price:+t.price||0,costs:+t.costs||0,total:+t.total||0,
+        divisa:!!(t.priceForeign!=null||(t.currency&&t.currency!=='EUR'))}));
+    if(tipo==='meses')return records.slice().sort((a,b)=>((+b.year||0)-(+a.year||0))||((+b.month||0)-(+a.month||0)))
+      .map(r=>({id:r.id,label:r.label||r.id,pat:+r.pat||0,ing:+r.ing||0,gas:+r.gas||0,aho:+r.aho||0,
+        deApuntes:(function(){try{return mesCifras(r.year+'-'+String(r.month).padStart(2,'0')).nApuntes>0;}catch(e){return false;}})()}));
+    return [];
+  };
+  P.corrGuardar=function(tipo,id,o){
+    o=o||{}; const num=v=>{const n=Number(v);return v!==''&&v!=null&&isFinite(n)?n:null;}, r2=v=>Math.round(v*100)/100;
+    const fOk=f=>/^\d{4}-\d{2}-\d{2}$/.test(String(f||''));
+    if(tipo==='saldos'){ const b=balanceLog.find(x=>x.id===id); if(!b)return false; if(fOk(o.date))b.date=o.date; const a=num(o.amount); if(a!=null)b.amount=r2(a); }
+    else if(tipo==='aport'){ const t=transactions.find(x=>x.id===id); if(!t)return false; if(fOk(o.date))t.date=o.date;
+      const a=num(o.amount); if(a!=null&&a>0)t.amount=r2(a); const p=num(o.parts); if(p!=null&&p>0)t.participaciones=p; }
+    else if(tipo==='ops'){ const t=transactions.find(x=>x.id===id); if(!t)return false; if(fOk(o.date)){t.date=o.date;t.year=+o.date.slice(0,4);}
+      const sh=num(o.shares), pr=num(o.price), co=num(o.costs);
+      if(sh!=null&&sh>0)t.shares=sh; if(pr!=null&&pr>0)t.price=pr; if(co!=null&&co>=0)t.costs=co;
+      t.total=t.type==='buy'?t.shares*t.price+(+t.costs||0):t.shares*t.price-(+t.costs||0);
+      try{ recomputeAllStockGains(); }catch(e){ fallo('motor',e); } }
+    else if(tipo==='meses'){ const r=records.find(x=>x.id===id); if(!r)return false;
+      // con apuntes, lo que entró y salió sale de ellos: solo se toca el patrimonio
+      const conAp=(function(){try{return mesCifras(r.year+'-'+String(r.month).padStart(2,'0')).nApuntes>0;}catch(e){return false;}})();
+      (conAp?['pat']:['pat','ing','gas']).forEach(k=>{ const v=num(o[k]); if(v!=null)r[k]=r2(v); }); if(!conAp)r.aho=r2((+r.ing||0)-(+r.gas||0)); }
+    else return false;
+    save(); return true;
+  };
+  P.corrBorrar=function(tipo,id){
+    if(tipo==='saldos'){ const n=balanceLog.length; balanceLog=balanceLog.filter(b=>b.id!==id); if(balanceLog.length===n)return false; }
+    else if(tipo==='aport'){ const n=transactions.length; transactions=transactions.filter(t=>t.id!==id); if(transactions.length===n)return false; }
+    else if(tipo==='ops'){ const t=transactions.find(x=>x.id===id); if(!t)return false; transactions=transactions.filter(x=>x.id!==id);
+      try{ if(t.type==='sell'&&t.fullyLiquidated&&typeof soldStocks!=='undefined')soldStocks.delete(t.stockId); recomputeAllStockGains(); }catch(e){ fallo('motor',e); } }
+    else if(tipo==='meses'){ if(records.length<=5)return false; const n=records.length; records=records.filter(r=>r.id!==id); if(records.length===n)return false; }
+    else return false;
+    save(); return true;
   };
   P.futurosAHoy=function(){ const h=todayISO(); let n=0;
     [incomeLog,expenseLog,balanceLog].forEach(L=>L.forEach(x=>{ if(String(x.date||'')>h){x.date=h;n++;} }));
@@ -1116,7 +1163,7 @@ function almacenRoto(){
 // ════════════════════════════════════════════════════════════════════
 // Las dos apps usan el mismo motor.js. Si falta, o si es de otra versión que
 // esta página (porque se ha subido uno y no el otro), se dice y no se arranca.
-const MOTOR_ESPERADO='v171';
+const MOTOR_ESPERADO='v172';
 function motorFallo(titulo,detalle){
   if(document.getElementById('motor-fallo'))return;
   const d=document.createElement('div');
@@ -1426,12 +1473,12 @@ function pendientes(db){
   const du=uc?dias(String(uc).slice(0,10)):null;
   if(du==null||du>30)P.push({tipo:'copia',grave:du==null||du>60,
     texto:du==null?'No consta ninguna copia de seguridad hecha desde este aparato':'Tu última copia de seguridad es de hace '+du+' días',
-    accion:'Guarda una copia',ir:'buzon',ancla:'bz-copia-h'});
+    accion:'Guarda una copia',ir:'ajustes',ancla:'bz-copia-h'});
   // v169 · sin tu nombre no se reconocen las transferencias a ti mismo
   const TI=db.sit&&db.sit.titular;
   if(!TI||(!TI.nombre&&!(TI.propios||[]).length))P.push({tipo:'titular',grave:true,
     texto:'La app no sabe cómo te llamas: las transferencias entre tus cuentas pueden entrar como ingresos o gastos',
-    accion:'Echa al Buzón tu archivo de ajustes, o rellena «Tu nombre y tus reglas»',ir:'buzon',ancla:'bz-titular'});
+    accion:'Echa al Buzón tu archivo de ajustes, o rellena «Tu nombre y tus reglas»',ir:'ajustes',ancla:'bz-titular'});
   // una acción con compras en dos brókers pero valorada solo en uno
   db.activos.filter(a=>a.tipo==='accion'&&!a.cerrada).forEach(a=>{
     const fuentes=new Set(db.mov.filter(m=>m.activo===a.id&&m.tipo==='compra')
@@ -1506,7 +1553,7 @@ function guardar(){
 // ─── Pantallas ─────────────────────────────────────────────────────
 const PANTALLAS=[
   ['hoy','Hoy',true],['flujo','Entra y sale',true],['inv','Inversiones',true],['sueldo','Tu sueldo',true],
-  ['imp','Impuestos',true],['futuro','Futuro',true],['decis','Decisiones',true],['buzon','Buzón',true]];
+  ['imp','Impuestos',true],['futuro','Futuro',true],['decis','Decisiones',true],['buzon','Buzón',true],['ajustes','Ajustes',true]];   // v172
 let actual='hoy';
 function nav(){
   $('#nav').innerHTML=PANTALLAS.map(([id,t,hecha])=>
@@ -1520,6 +1567,7 @@ function pintar(){
   if(!DB&&actual!=='buzon'){ m.innerHTML=sinDatos(); enlazarBuzon(); return; }
   if(actual==='hoy')m.innerHTML=hoy();
   else if(actual==='buzon'){ m.innerHTML=buzon(); enlazarBuzon(); }
+  else if(actual==='ajustes'){ m.innerHTML=ajustes(); enlazarBuzon(); }   // v172 · mismos enganches: cada uno mira si su botón está
   else if(PINTORES[actual]){
     let html;
     try{ html=PINTORES[actual][0](); }
@@ -1690,6 +1738,13 @@ function buzon(){
   if(u)h+='<div class="bloque"><h3>Último cambio</h3><p class="estado">'+esc(u.que)+', el '+fecha(u.cuando)+' a las '+
     u.cuando.slice(11,16)+'</p><div class="acciones"><button type="button" class="btn sec" id="b-deshacer">Deshacer</button></div>'+
     '<p class="pie">Deshacer deja las dos apps exactamente como estaban antes de ese cambio.</p></div>';
+  if(!DB)h+=bloqueTraer();   // v172 · con datos, esto vive en Ajustes
+  return h;
+}
+// v172 · Ajustes: lo que no es traer archivos ni apuntar a mano
+function ajustes(){
+  let h='<h1 style="font-size:24px;margin-top:10px">Ajustes</h1><p class="pie" style="font-size:15px">Tus cuentas, tus reglas, las copias de seguridad y corregir lo apuntado.</p>';
+  h+=extrasBuzon('ajustes');
   if(DB){
     const P=patrimonio(DB);
     h+='<h2>Tus datos</h2><div class="bloque"><div class="estado">'+
@@ -1872,14 +1927,23 @@ async function encolar(files){
   OCUPADO=false; pintar();
 }
 async function resimular(){ for(const it of COLA){ if(it.dif||it.error){ await simular(it); } } }
+let LIMPIEZA=null;   // v172 · lo que limpió solo la última importación
+function textoLimpieza(){
+  const L=LIMPIEZA; LIMPIEZA=null; if(!L)return '';
+  const p=[L.repetidos?L.repetidos+(L.repetidos===1?' apunte repetido quitado':' apuntes repetidos quitados'):'',
+    L.saldos?L.saldos+(L.saldos===1?' saldo doble del mismo día':' saldos dobles del mismo día')+' (me quedo con el último)':'',
+    L.meses?L.meses+(L.meses===1?' mes guardado puesto al día':' meses guardados puestos al día'):''].filter(Boolean);
+  return p.length?' Y de paso: '+p.join(', ')+'.':'';
+}
 async function aplicarUno(it){
   try{
+    LIMPIEZA=null;
     const ok=await aplicar(it);
     if(!ok)return;
     COLA=COLA.filter(x=>x!==it);
     await resimular();
     pintar();
-    aviso(describir(it)+': aplicado en las dos apps.',true);
+    aviso(describir(it)+': aplicado en las dos apps.'+textoLimpieza(),true);
   }catch(e){ pintar(); aviso('No se ha aplicado nada: '+esc(e.message||e),false); }
 }
 // ════════════════════════════════════════════════════════════════════
@@ -2051,6 +2115,77 @@ function copiaPruebas(){
   j._pruebas={creada:new Date().toISOString(),aviso:'Copia para pruebas: los importes y los conceptos no son los reales.'};
   return JSON.stringify(j,null,1);
 }
+// ════════════════════════════════════════════════════════════════════
+// v172 · CORREGIR O BORRAR LO APUNTADO (en Ajustes)
+// Saldos, aportaciones a fondos, compras y ventas de acciones y meses
+// guardados. Los gastos y los ingresos se corrigen en Entra y sale, tocando
+// cada movimiento. Cada cambio pasa por cambiar(): queda en las dos apps y se
+// puede deshacer.
+// ════════════════════════════════════════════════════════════════════
+const CR={tipo:'saldos',ref:'',abierto:null,mas:0};
+function seccionCorregir(){
+  const LS=Q('listas',P=>P.listas());
+  const L=Q('corr|'+CR.tipo+'|'+CR.ref,P=>P.corrLista(CR.tipo,CR.ref))||[];
+  let s='<h2 id="aj-corr">Corregir o borrar lo apuntado</h2><p class="pie">Los gastos y los ingresos se corrigen en Entra y sale, tocando cada movimiento. Aquí, el resto. Todo se puede deshacer.</p>'+
+    chips('corr',[['saldos','Saldos'],['aport','Aportaciones a fondos'],['ops','Compras y ventas'],['meses','Meses guardados']],CR.tipo);
+  if(LS&&CR.tipo!=='meses'){
+    const ops=CR.tipo==='saldos'?[['','Todas las cuentas, fondos y brókers']].concat(LS.cuentas.map(c=>[c.id,c.name]),LS.fondos.map(c=>[c.id,c.name]),LS.brokers.map(c=>[c.id,c.name]))
+      :CR.tipo==='aport'?[['','Todos los fondos']].concat(LS.fondos.map(c=>[c.id,c.name]))
+      :[['','Todas las acciones']].concat(LS.acciones.map(a=>[a.id,a.name]));
+    s+='<div class="rango">'+campo('Ver',sel('cr-ref',ops,CR.ref))+'</div>';
+  }
+  if(!L.length)return s+vacio('No hay nada apuntado aquí.');
+  const vis=L.slice(0,30+CR.mas);
+  const n4=v=>String(Math.round(v*10000)/10000).replace('.',',');
+  s+='<ul class="movs">'+vis.map(x=>{
+    const ab=CR.abierto===x.id;
+    let tit, imp;
+    if(CR.tipo==='saldos'){ tit=esc(x.que)+'<small>saldo'+(x.src?' · '+esc(x.src):'')+'</small>'; imp=eur(x.amount); }
+    else if(CR.tipo==='aport'){ tit=esc(x.que)+'<small>aportación'+(x.parts?' · '+n4(x.parts)+' participaciones':'')+'</small>'; imp=eur(x.amount); }
+    else if(CR.tipo==='ops'){ tit=esc(x.que)+'<small>'+(x.type==='buy'?'compra':'venta')+' · '+n4(x.shares)+' títulos a '+n4(x.price)+' €</small>'; imp=eur(x.total); }
+    else { tit=esc(x.label)+'<small>entró '+eur(x.ing,0)+', salió '+eur(x.gas,0)+'</small>'; imp=eur(x.pat,0); }
+    let r='<li class="'+(ab?'abierto':'')+'"><button type="button" class="mv" data-cr="'+esc(x.id)+'" aria-expanded="'+ab+'">'+
+      '<span class="f num">'+(x.date?fecha(x.date):'')+'</span><span class="d">'+tit+'</span><b class="num">'+imp+'</b></button>';
+    if(ab){
+      const v=n=>String(Math.round(n*1e6)/1e6).replace('.',',');
+      r+='<div class="mv-acc"><div class="rango">';
+      if(CR.tipo==='saldos')r+=campo('Fecha','<input type="date" id="cr-date" value="'+esc(x.date||'')+'">')+campo('Saldo, €',inp('cr-amount',v(x.amount),{attr:' inputmode="decimal"'}));
+      else if(CR.tipo==='aport')r+=campo('Fecha','<input type="date" id="cr-date" value="'+esc(x.date||'')+'">')+campo('Aportación, €',inp('cr-amount',v(x.amount),{attr:' inputmode="decimal"'}))+
+        campo('Participaciones',inp('cr-parts',x.parts!=null?v(x.parts):'',{ph:'opcional',attr:' inputmode="decimal"'}));
+      else if(CR.tipo==='ops')r+=campo('Fecha','<input type="date" id="cr-date" value="'+esc(x.date||'')+'">')+campo('Títulos',inp('cr-shares',v(x.shares),{attr:' inputmode="decimal"'}))+
+        campo('Precio por título, €',inp('cr-price',v(x.price),{attr:' inputmode="decimal"'}))+campo('Comisiones, €',inp('cr-costs',v(x.costs),{attr:' inputmode="decimal"'}));
+      else r+=campo('Patrimonio, €',inp('cr-pat',v(x.pat),{attr:' inputmode="decimal"'}))+(x.deApuntes?'':campo('Entró, €',inp('cr-ing',v(x.ing),{attr:' inputmode="decimal"'}))+campo('Salió, €',inp('cr-gas',v(x.gas),{attr:' inputmode="decimal"'})));
+      r+='</div>';
+      if(CR.tipo==='ops')r+='<p class="pie">'+(x.divisa?'Esta operación fue en otra moneda: aquí el precio va en euros. ':'')+'El total se recalcula solo, y las ganancias de las ventas se vuelven a repartir por FIFO.</p>';
+      if(CR.tipo==='meses')r+='<p class="pie">'+(x.deApuntes?'Lo que entró y salió ese mes sale de tus apuntes: se corrige en Entra y sale. Aquí, solo el patrimonio.':'Lo que te sobró se recalcula: entró menos salió.')+'</p>';
+      r+='<div class="acciones"><button type="button" class="btn" data-crok="'+esc(x.id)+'">Guardar</button>'+
+        '<button type="button" class="btn peligro" data-crdel="'+esc(x.id)+'">Borrar</button></div></div>';
+    }
+    return r+'</li>';
+  }).join('')+'</ul>';
+  if(L.length>vis.length)s+='<div class="acciones"><button type="button" class="btn sec" id="cr-mas">Ver más ('+(L.length-vis.length)+')</button></div>';
+  return s;
+}
+function enlazarCorregir(){
+  document.querySelectorAll('[data-chip="corr"]').forEach(b=>b.onclick=()=>{CR.tipo=b.dataset.v;CR.ref='';CR.abierto=null;CR.mas=0;pintar();});
+  const r=$('#cr-ref'); if(r)r.onchange=()=>{CR.ref=r.value;CR.abierto=null;CR.mas=0;pintar();};
+  const m=$('#cr-mas'); if(m)m.onclick=()=>{CR.mas+=60;pintar();};
+  document.querySelectorAll('[data-cr]').forEach(b=>b.onclick=()=>{CR.abierto=(CR.abierto===b.dataset.cr?null:b.dataset.cr);pintar();});
+  const nombre=id=>{ const x=(Q('corr|'+CR.tipo+'|'+CR.ref,P=>P.corrLista(CR.tipo,CR.ref))||[]).find(y=>y.id===id); return x?(x.que||x.label||''):''; };
+  document.querySelectorAll('[data-crok]').forEach(b=>b.onclick=()=>{
+    const id=b.dataset.crok, t=CR.tipo, o={};
+    ['amount','parts','shares','price','costs','pat','ing','gas'].forEach(c=>{ const el=document.getElementById('cr-'+c); if(el&&el.value.trim()!==''){ const v=n_('cr-'+c); if(v!=null)o[c]=v; } });
+    const fd=document.getElementById('cr-date'); if(fd&&fd.value)o.date=fd.value;
+    const que=nombre(id); CR.abierto=null;
+    cambiar('corregido: '+(que||'un apunte'),()=>{ LEG.tmp=o; if(!E('__LEG.P.corrGuardar('+jsq(t)+','+jsq(id)+',__LEG.tmp)'))throw new Error('No se ha podido corregir.'); });
+  });
+  document.querySelectorAll('[data-crdel]').forEach(b=>b.onclick=()=>{
+    const id=b.dataset.crdel, t=CR.tipo, que=nombre(id);
+    if(!confirm('¿Borrar '+(t==='saldos'?'este saldo':t==='aport'?'esta aportación':t==='ops'?'esta operación':'este mes guardado')+(que?' de '+que:'')+'? Se puede deshacer.'))return;
+    CR.abierto=null;
+    cambiar('borrado: '+(que||'un apunte'),()=>{ if(!E('__LEG.P.corrBorrar('+jsq(t)+','+jsq(id)+')'))throw new Error(t==='meses'?'No se puede: tienen que quedar al menos cinco meses guardados.':'No se ha podido borrar.'); });
+  });
+}
 function enlazarBuzon(){
   const t=$('#b-traer'); if(t)t.onclick=()=>traerDe(leerAppActual(ALM),'app actual');
   const f=$('#f-copia'); if(f)f.onchange=ev=>{
@@ -2099,9 +2234,10 @@ function enlazarBuzon(){
   const todo=$('#b-todo'); if(todo)todo.onclick=async()=>{
     const lista=COLA.filter(x=>aplicable(x));
     if(!guardarCopiaDeshacer(lista.length+' archivos a la vez ('+lista.map(describir).join(', ')+')'))return;
+    LIMPIEZA=null;
     for(const it of lista){ try{ const ok=await aplicar(it,true); if(ok)COLA=COLA.filter(x=>x!==it); await resimular(); }
       catch(e){ aviso(describir(it)+': '+esc(e.message||e),false); break; } }
-    pintar(); aviso('Aplicado en las dos apps.',true);
+    pintar(); aviso('Aplicado en las dos apps.'+textoLimpieza(),true);
   };
   const dz=$('#b-deshacer'); if(dz)dz.onclick=async()=>{
     const u=ultimoCambio(); if(!u)return;
@@ -2179,7 +2315,7 @@ function legLS(){
 // lee una vez al arrancar y se guarda aquí como texto.
 let MOTOR_SRC=null;
 async function cargarMotor(){
-  const r=await fetch('motor.js?v=v171',{cache:'no-cache'});
+  const r=await fetch('motor.js?v=v172',{cache:'no-cache'});
   if(!r.ok)throw new Error('motor.js: '+r.status);
   MOTOR_SRC=await r.text();
   const m=/const MOTOR_VERSION='([^']*)'/.exec(MOTOR_SRC.slice(0,4000));
@@ -2446,6 +2582,10 @@ async function aplicar(it,enLote){
   LEG.modo='real';
   try{ await ejecutar(it); }
   catch(e){ restaurar(cruda); throw e; }
+  // v172 · limpieza automática: lo que la revisión del Buzón detectaba con pruebas
+  try{ puente(); const Lz=JSON.parse(E('JSON.stringify(limpiezaAuto())')||'{}'), rp=Number(E('__LEG.P.corregirDuplicados()'))||0;
+    LIMPIEZA=LIMPIEZA||{saldos:0,meses:0,repetidos:0}; LIMPIEZA.saldos+=Lz.saldos||0; LIMPIEZA.meses+=Lz.meses||0; LIMPIEZA.repetidos+=rp; }
+  catch(e){ console.error(e); }
   recargarLegado();
   olvidarDeshacerViejo();
   // la versión nueva se recalcula a partir de lo que ha quedado
@@ -2675,7 +2815,7 @@ function pFlujo(){
   const S=Q('salud',P=>P.salud());
   const R=F.R, doce=(FL.per==='12m');
   let s=titulo('Entra y sale');
-  s+=chips('per',[['12m','12 meses'],['anio','Este año'],['anterior','Año pasado'],['todo','Todo'],['otro','Elegir']],FL.per);
+  s+=chips('per',[['mes','Este mes'],['12m','12 meses'],['anio','Este año'],['anterior','Año pasado'],['todo','Todo'],['otro','Elegir']],FL.per);
   if(FL.per==='otro')s+='<div class="rango">'+campo('Desde','<input type="month" id="fl-d" value="'+d+'">')+campo('Hasta','<input type="month" id="fl-h" value="'+h+'">')+'</div>';
   const periodo=(d===h?nombreMesLargo(d):('de '+nombreMesLargo(d)+' a '+nombreMesLargo(h)));
   // ── Lo que te ha sobrado ──
@@ -2730,13 +2870,14 @@ function pFlujo(){
   if(!RB||!RB.length)s+=vacio('Todavía no hay recibos trimestrales, semestrales o anuales en tus extractos.');
   else{
     const lim=isoL(new Date(Date.now()+60*864e5));
-    s+=tabla(['Recibo','Último','Próximo'],RB.map(r=>[esc(r.name)+'<small>'+esc(r.label)+', '+r.per.toLowerCase()+(r.n>1?', '+r.n+' cargos':'')+'</small>',
-      eur(r.lastAmt)+'<small>'+fecha(r.last)+'</small>','<span class="'+(r.next<=lim?'neg':'')+'">'+fecha(r.next)+'</span>']));
+    s+=tabla(['Recibo','Último','Próximo'],RB.map(r=>[esc(r.ver||r.name)+'<small>'+esc(r.label)+', '+r.per.toLowerCase()+(r.n>1?', '+r.n+' cargos':'')+'</small>',
+      eur(r.lastAmt)+'<small>'+fecha(r.last)+'</small>',r.atrasado?'<span class="neg">no ha llegado</span><small>tocaba el '+fecha(r.next)+'</small>':'<span class="'+(r.next<=lim?'neg':'')+'">'+fecha(r.next)+'</span>']));
     const anual=RB.filter(r=>r.per==='Anual').reduce((t,r)=>t+r.avg,0);
-    s+='<p class="pie">El próximo cargo es aproximado: sale de la separación entre los anteriores. En rojo, los que vencen en menos de dos meses.'+(anual?' Los anuales suman unos <span class="num">'+eur(anual,0)+'</span> al año.':'')+' Lo que pagas de la renta está en Impuestos.</p>';
+    s+='<p class="pie">El próximo cargo es aproximado: sale de la separación entre los anteriores. En rojo, los que vencen en menos de dos meses. «No ha llegado»: tocaba y no aparece en tus extractos; si ya no lo pagas, deja de salir cuando pasa otro periodo.'+(anual?' Los anuales suman unos <span class="num">'+eur(anual,0)+'</span> al año.':'')+' Lo que pagas de la renta está en Impuestos.</p>';
   }
   // ── Movimientos ──
   s+='<h2 id="fl-movs">Movimientos</h2>';
+  if(doce)s+='<p class="pie">Aquí salen también los de este mes, aunque las cifras de arriba sean de meses cerrados.</p>';   // v172
   s+='<div class="buscador">'+inp('fl-q',FL.q,{ph:'Buscar: Mercadona, farmacia, bizum…',attr:' type="search"'})+
     chips('tipo',[['todo','Todo'],['g','Gastos'],['i','Ingresos']],FL.tipo)+'</div>';
   s+=listaMovs({q:FL.q,t:FL.tipo==='todo'?null:FL.tipo},40+FL.mas);
@@ -2778,7 +2919,8 @@ function catSelect(id,v,vacio,attr){
 // Lista de movimientos con sus acciones. f: {q, t, cat}
 function listaMovs(f,max){
   const [d,h]=flRango();
-  const hasta=finMes(+h.slice(0,4),+h.slice(5,7));
+  // v172 · en «12 meses» la lista llega hasta hoy: lo último que importas tiene que verse
+  const hasta=FL.per==='12m'?HOY():finMes(+h.slice(0,4),+h.slice(5,7));
   const M=Q('movs',P=>P.movs())||[];
   const q=String(f.q||'').toLowerCase().trim();
   let L=M.filter(x=>x.date>=d+'-01'&&x.date<=hasta&&(!f.t||x.t===f.t)&&(!f.cat||x.cat===f.cat)&&(!q||(x.desc+' '+x.label).toLowerCase().includes(q)));
@@ -2921,7 +3063,7 @@ function enlazarFlujo(){
     cambiar('borrado «'+x.desc+'»',()=>E(x.t==='g'?'deleteExpense('+jsq(x.id)+')':'deleteIngTx('+jsq(x.id)+')'));});
   document.querySelectorAll('[data-mvtras]').forEach(b=>b.onclick=()=>{const k=b.dataset.mvtras,x=mov(k);if(!x)return; FL.abierto=null;   // v171
     cambiar('«'+x.desc+'» es un traspaso',()=>{ if(!E('marcarTraspaso('+jsq(x.t)+','+jsq(x.id)+')'))throw new Error('No encuentro ese apunte.'); },
-      {hecho:'Quitado. Si vuelve con el mismo concepto, no entrará. La regla está en el Buzón, en «Tu nombre y tus reglas»; se puede deshacer.'});});
+      {hecho:'Quitado. Si vuelve con el mismo concepto, no entrará. La regla está en Ajustes, en «Tu nombre y tus reglas»; se puede deshacer.'});});
   // clasificar
   const vi=$('#fl-verig'); if(vi)vi.onclick=()=>{FL.verIg=!FL.verIg;pintar();};
   const rt=$('#fl-recat-todo'); if(rt)rt.onclick=()=>cambiar('aplicadas las sugerencias fiables',()=>E('_recatCache=recatGroups(); recatApplyAllSuggestions()'));
@@ -3536,7 +3678,19 @@ function pFuturo(){
     s+='<p class="pie">La línea azul es el 5 %, las discontinuas el resto, y la verde lo que tendrías sin ninguna rentabilidad: lo de hoy más <span class="num">'+eur(PR.aportado,0)+'</span> aportados en '+PR.meses+' meses. En euros de hoy: un 5 % real viene a ser un 7 % de los que anuncian los fondos, con la inflación al 2 %. Es una orientación: la realidad varía.</p>';
   }
   // ── Autonomía ──
-  if(AU&&AU.AU){
+  if(AU&&AU.AUP&&/*IPT*/IPT/*/IPT*/){   // v172 · con la pensión de los 65 y la IPT al 75 % desde los 55
+    const L=AU.AUP, A=AU.AU;
+    s+='<h2>Si dejaras de trabajar hoy</h2><p class="estado">'+
+      (L.agotaAntes65?'El dinero se acabaría a los <b class="num">'+L.edadAgota+'</b> años, antes de cobrar la pensión.'
+       :L.agota?'Llegarías a los 65 con <b class="num">'+eur(L.W65,0)+'</b>. Desde ahí la pensión cubre el <b class="num">'+pct(L.cubre)+'</b> de lo que gastas, y el resto se acabaría a los <b class="num">'+L.edadAgota+'</b> años.'
+       :'Te llegaría <b>para siempre</b>: llegas a los 65 con <b class="num">'+eur(L.W65,0)+'</b> y desde ahí la pensión cubre el <b class="num">'+pct(L.cubre)+'</b> de lo que gastas.')+'</p><div class="filas">'+
+      (L.edadHoy<55?fila('Hasta los 55',eur(L.n1,0)+'/mes','la IPT neta; el resto lo pone tu patrimonio'):'')+
+      (L.edadHoy<65?fila('De los 55 a los 65',eur(L.n2,0)+'/mes','la IPT al 75 %, que se pide al dejar de trabajar'+(L.W55!=null&&L.edadHoy<55?'; a los 55 te quedarían <span class="num">'+eur(L.W55,0)+'</span>':'')):'')+
+      fila('Desde los 65',eur(L.n3,0)+'/mes','Clases Pasivas'+(L.anios?' con '+L.anios+' años de servicio':'')+' y la IPT, netas')+
+      (A&&!A.infinita?fila('Sin pensión ni subida de la IPT',mesesTexto(A.meses),'la cuenta de antes: el patrimonio solo'):'')+'</div>'+
+      '<p class="pie">Cuenta tu gasto de vivir sin la renta (<span class="num">'+eur(L.gastoMes,0)+'</span> al mes) y que el patrimonio no renta nada: es un suelo, no una previsión. Si pidieras la excedencia, los años dejan de contar, pero la pensión de Clases Pasivas se cobra a los 65 con los que tengas: confírmalo con Clases Pasivas antes de decidir nada.'+(L.ppVal>0?' El plan de pensiones entra a los 65, con su IRPF a ojo.':'')+'</p>';
+  }
+  else if(AU&&AU.AU){
     const A=AU.AU;
     s+='<h2>Si dejaras de trabajar hoy</h2><div class="filas">'+
       fila('Tu patrimonio te duraría',A.infinita?'para siempre':mesesTexto(A.meses),/*IPT*/IPT?(A.infinita?'la IPT cubre lo que gastas en vivir':'contando la IPT; sin ella, '+mesesTexto(AU.sinIpt)):/*/IPT*/'sin ningún otro ingreso')+
@@ -3720,10 +3874,12 @@ PINTORES.decis=[pDecis,enlazarDecis];
 // viejo en las dos apps y con deshacer.
 const MA={que:''};
 function hoyISO(){ return HOY(); }
-function extrasBuzon(){
+function extrasBuzon(modo){   // v172 · modo 'ajustes': cuentas, reglas, copias y corregir; si no, apuntar a mano y revisión
   const L=Q('listas',P=>P.listas());
   if(!L)return '';
-  let s='<h2 id="bz-mano">Apuntar a mano</h2><p class="pie">Lo que no llega en un archivo: el efectivo de casa, un saldo, una compra, una aportación… Queda en las dos apps y se puede deshacer.</p>';
+  let s='';
+  if(modo!=='ajustes'){
+  s+='<h2 id="bz-mano">Apuntar a mano</h2><p class="pie">Lo que no llega en un archivo: el efectivo de casa, un saldo, una compra, una aportación… Queda en las dos apps y se puede deshacer.</p>';
   const ops=[['','¿Qué quieres apuntar?'],['saldo','Saldo de una cuenta o el efectivo de casa'],['ingreso','Un ingreso'],['gasto','Un gasto'],
     ['fondo','Valor de un fondo'],['aport','Aportación a un fondo'],['compra','Compra de acciones'],['venta','Venta de acciones'],['valor','Valor de una acción'],
     ['broker','Dinero que metes o sacas de un bróker'],['liqbroker','Efectivo que tienes en un bróker'],['deuda','Lo que queda de una deuda']];
@@ -3791,6 +3947,8 @@ function extrasBuzon(){
       ((R.fallos||[]).length?'<li><span class="marca"></span><div><div class="que">'+R.fallos.length+' fallo(s) internos desde que abriste la app. No han parado nada, pero algo no salió como debía:</div>'+
         '<ul class="lista-simple">'+R.fallos.map(f=>'<li><span>'+esc(f.donde)+'<small>'+esc(f.m)+'</small></span></li>').join('')+'</ul></div></li>':'')+'</ul>';
   }
+  }
+  if(modo==='ajustes'){
   // ── Tus cuentas ──
   s+='<h2>Tus cuentas, fondos, brókers y deudas</h2>'+plegable('bz-cuentas','Dar de alta o de baja','<ul class="lista-simple">'+
     L.cuentas.map(c=>'<li><span>'+esc(c.name)+' <small>cuenta</small></span><button type="button" class="enlace" data-quitar="acc|'+c.id+'">Quitar</button></li>').join('')+
@@ -3820,6 +3978,8 @@ function extrasBuzon(){
     '<div class="acciones"><button type="button" class="btn" id="bz-copia">Guardar copia cifrada</button></div>'+
     '<p class="pie">La <b>copia para pruebas</b> es para enseñar un fallo sin enseñar tu vida: lleva la misma estructura, pero sin tu nombre, sin números de cuenta ni direcciones y con todos los importes cambiados. No sirve como copia de seguridad.</p>'+
     '<div class="acciones"><button type="button" class="btn sec" id="bz-pruebas">Copia para pruebas</button></div></div>';
+  s+=seccionCorregir();   // v172
+  }
   return s;
 }
 function enlazarExtrasBuzon(){
@@ -3918,7 +4078,7 @@ function restaurarCopia(json){
 (function(){
   const b0=buzon, e0=enlazarBuzon;
   buzon=function(){ return b0()+extrasBuzon(); };
-  enlazarBuzon=function(){ e0(); enlazarExtrasBuzon(); };
+  enlazarBuzon=function(){ e0(); enlazarExtrasBuzon(); enlazarCorregir(); };
 })();
 
 

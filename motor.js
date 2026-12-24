@@ -9,7 +9,7 @@
 //
 // Si se sube una app sin su motor (o al revés), las dos lo detectan por
 // MOTOR_VERSION y no arrancan a medias.
-const MOTOR_VERSION='v171';
+const MOTOR_VERSION='v172';
 // ═══════════════════════════════════════════════════════════════════════
 // DATA MODEL
 // ═══════════════════════════════════════════════════════════════════════
@@ -5108,13 +5108,34 @@ function normReceiptKey(name){
   s=s.replace(/[0-9]+/g,' ').replace(/[*\/.,#·:]/g,' ').replace(/\s+/g,' ').trim();
   return s.split(' ').filter(w=>w.length>1).slice(0,3).join(' ');
 }
+// v172 · El mismo recibo llega con nombres distintos según el banco o el
+// formato del extracto («HIDRAQUA, S.A.U.» y «HIDRAQUA, GESTION INTEG»;
+// «ALLIANZ SEGUROS Y REASEGUROS» y «Recibos Sepa Direct Debit transfer to
+// ALLIANZ…»). La clave pasa a ser la marca: la primera palabra con sustancia,
+// sin los prefijos del banco ni la forma jurídica. En los anuales, importes muy
+// distintos de la misma marca (dos pólizas, el IBI y la basura) siguen aparte.
+const RECEIPT_PREFIX=/^(?:recibos?\s+sepa\s+direct\s+debit\s+transfer\s+to\s+|recibos?\s+sepa\s+|recibo\s+(?:de\s+)?|adeudo\s+(?:sepa\s+)?(?:de\s+|por\s+)?|domiciliaci[oó]n\s+(?:de\s+)?|cargo\s+(?:por\s+)?(?:recibo\s+)?(?:de\s+)?)/i;
+const RECEIPT_VACIAS=new Set(['seguros','seguro','compania','cia','grupo','aguas','agua','gestion','servicios','servicio','sociedad','empresa','mutua','mutualidad','the','los','las','del']);
+function receiptMarca(name){
+  let s=cleanDesc(name||'').replace(RECEIPT_PREFIX,'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
+  s=s.replace(/[0-9]+/g,' ').replace(/[*\/.,#·:()\-]/g,' ').replace(/\s+/g,' ').trim();
+  const w=s.split(' ').filter(x=>x.length>=3&&!RECEIPT_VACIAS.has(x)&&!/^(sau|slu|sa|sl|scoop)$/.test(x));
+  return w[0]||normReceiptKey(name);
+}
 function detectReceipts(){
   const groups={};
   const _ceR=compExpenseIds();
-  expenseLog.forEach(x=>{if(x.kind==='fijo')return;if(_ceR.has(x.id))return;if(!receiptType(x.name))return;const k=normReceiptKey(x.name);if(!k)return;(groups[k]=groups[k]||[]).push(x);});
-  const out=[];
+  expenseLog.forEach(x=>{if(x.kind==='fijo')return;if(_ceR.has(x.id))return;const t=receiptType(x.name);if(!t)return;const k=receiptMarca(x.name);if(!k)return;(groups[k+'|'+t]=groups[k+'|'+t]||[]).push(x);});
+  const series=[];
   Object.values(groups).forEach(arr=>{
     arr.sort((a,b)=>(a.date||'').localeCompare(b.date||''));
+    if(receiptType(arr[0].name)!=='Anual'){ series.push(arr); return; }
+    const S=[];
+    arr.forEach(x=>{ const s=S.find(s=>{const m=s.reduce((t,y)=>t+(y.amt||0),0)/s.length;return m>0&&Math.abs((x.amt||0)-m)/m<=0.35;}); if(s)s.push(x); else S.push([x]); });
+    S.forEach(s=>series.push(s));
+  });
+  const out=[], hoyR=todayISO();
+  series.forEach(arr=>{
     const last=arr[arr.length-1];
     const avgAmt=arr.reduce((s,x)=>s+(x.amt||0),0)/arr.length;
     const def=receiptType(last.name);
@@ -5124,7 +5145,11 @@ function detectReceipts(){
     if(avgGap!=null && avgGap>=25 && avgGap<=430){periodDays=avgGap;label=avgGap<115?'Trimestral':avgGap<250?'Semestral':'Anual';}
     else {label=def; periodDays=def==='Trimestral'?91:def==='Semestral'?182:365;}
     const next=new Date(new Date(last.date).getTime()+periodDays*864e5).toISOString().slice(0,10);
-    out.push({name:last.name,cat:last.cat,count:arr.length,lastDate:last.date,lastAmt:last.amt,avgAmt,label,next});
+    // v172 · si tocaba y no ha llegado; y si ya han pasado dos periodos, se da por acabado
+    const pasado=(Date.parse(hoyR)-Date.parse(next))/864e5;
+    if(pasado>periodDays)return;
+    const atrasado=pasado>Math.max(10,periodDays*0.15);
+    out.push({name:last.name,ver:String(last.name||'').replace(RECEIPT_PREFIX,'').trim()||last.name,cat:last.cat,count:arr.length,lastDate:last.date,lastAmt:last.amt,avgAmt,label,next,atrasado});
   });
   out.sort((a,b)=>a.next.localeCompare(b.next));
   return out;
@@ -8902,6 +8927,20 @@ function balContradicciones(){
   });
   return out.sort((a,b)=>String(b.date).localeCompare(String(a.date)));
 }
+// v172 · Limpieza automática después de importar: lo que la revisión del
+// Buzón ya detectaba con pruebas y había que limpiar a mano.
+//  · saldos del mismo día con dos cifras: se queda el último que entró
+//  · meses guardados que no cuadran con tus apuntes: se ponen al día
+// (los apuntes repetidos por renombrar los quita la nueva con P.corregirDuplicados)
+function limpiezaAuto(){
+  let saldos=0, meses=0;
+  try{ const kill=new Set(); balContradicciones().forEach(c=>c.pierden.forEach(e=>{ if(e.id)kill.add(e.id); }));
+    if(kill.size){ balanceLog=balanceLog.filter(e=>!kill.has(e.id)); saldos=kill.size; } }catch(e){fallo('motor',e)}
+  try{ const D=records.map(r=>({r,c:recCifras(r)})).filter(x=>x.c&&x.c.difiere);
+    D.forEach(({r,c})=>{ r.ing=c.ing; r.gas=c.gas; r.aho=c.aho; }); meses=D.length; }catch(e){fallo('motor',e)}
+  if(saldos||meses){ save(); try{ if(typeof refreshLiveRecord==='function')refreshLiveRecord(); }catch(e){} }
+  return {saldos,meses};
+}
 function balLimpiarContradicciones(){
   const C=balContradicciones();
   if(!C.length){toast('No hay saldos contradictorios');return;}
@@ -9425,6 +9464,48 @@ function esPagoIRPF(nombre){
 //     más de 1.000 €, porque una parte se la queda Hacienda. Por eso se cuenta
 //     en dos tramos: primero el efectivo, que no tributa, y después las
 //     inversiones, que sí.
+// ─── v172 · Si dejaras de trabajar hoy, con la pensión ───────────────
+// autonomiaDetalle() es un suelo sin pensión: el dinero se acaba y ya. Pero
+// aunque lo dejaras hoy (una excedencia), la pensión de Clases Pasivas se cobra
+// a los 65 con los años de servicio que tengas, y la IPT sube al 75 % desde los
+// 55 si no trabajas. Esta cuenta va mes a mes con todo eso, con el IRPF de cada
+// etapa y sin que el patrimonio rente nada: sigue siendo un suelo. Primero se
+// gasta el efectivo; después las inversiones, con el IRPF de vender (el mismo
+// factor de autonomiaDetalle). La renta de este año se paga igual. El plan de
+// pensiones entra a los 65, con un 20 % de IRPF a ojo.
+function autonomiaConPension(gastoVidaMes,cash,pat){
+  const c=pensionCfg(), hoy=todayISO(), g=Number(gastoVidaMes)||0;
+  if(!c.nacimientoFecha||!c.fIngreso||g<=0)return null;
+  const f55=jubSumaAnios(c.nacimientoFecha,55), f65=jubSumaAnios(c.nacimientoFecha,65), f100=jubSumaAnios(c.nacimientoFecha,100);
+  let K=null; try{ K=jubCalculo(hoy); }catch(e){}
+  const pagas=c.iptPagas||14, base=Number(c.iptMes)||0, pct=Number(c.iptPct)||55;
+  const ipt75=(c.ipt20&&base)?base*(pct+20)/pct:base;
+  const y=Number(hoy.slice(0,4)), edadHoy=Math.floor(jubMeses(c.nacimientoFecha,hoy)/12);
+  const neto=(bruto,edad)=>bruto>0?irpfCalc(bruto,edad,{ccaa:c.ccaa,discapacidad:c.discapacidad,asistencia:c.asistencia,anio:y}).neto:0;
+  const cpAnual=K?Number(K.anual)||0:0;
+  const n1=neto(base*pagas,edadHoy)/12, n2=neto(ipt75*pagas,Math.max(55,edadHoy))/12, n3=neto(cpAnual+ipt75*pagas,65)/12;
+  let ppVal=0; try{ (cfg.funds||[]).filter(esPP).forEach(f=>{ ppVal+=Number((getFundVLInfo(f.id)||{}).amount)||0; }); }catch(e){}
+  const A=autonomiaDetalle(g,cash,pat), factor=(A&&A.factor)||1;
+  let C=Math.max(0,Number(cash)||0), V=Math.max(0,(Number(pat)||0)-C-ppVal);
+  C-=Math.max(0,Number(irpfAnualPrevisto())||0); if(C<0){ V+=C; C=0; }
+  const sig=iso=>{ const p=iso.split('-').map(Number); return new Date(Date.UTC(p[0],p[1],1)).toISOString().slice(0,10); };
+  let f=hoy, W55=null, W65=null, agota=null, conPP=false, vueltas=0;
+  while(f<f100&&vueltas<12*70){
+    vueltas++;
+    if(f>=f55&&W55==null)W55=C+V;
+    if(f>=f65&&!conPP){ V+=ppVal*0.8; conPP=true; W65=C+V; }
+    const ing=f<f55?n1:(f<f65?n2:n3);
+    let falta=g-ing;
+    if(falta<=0)C+=-falta;
+    else { const dc=Math.min(C,falta); C-=dc; falta-=dc; if(falta>0)V-=falta*factor; }
+    if(C+V<=0){ agota=f; break; }
+    f=sig(f);
+  }
+  if(W65==null&&f65<=hoy)W65=C+V;
+  const edadAgota=agota?Math.floor(jubMeses(c.nacimientoFecha,agota)/12):null;
+  return {edadHoy,anios:K?K.aniosTotal:null,n1,n2,n3,cpMes:cpAnual/(c.cpPagas||14),ipt75,
+    W55,W65,agota,edadAgota,agotaAntes65:!!(agota&&agota<f65),cubre:n3/g,gastoMes:g,ppVal};
+}
 function autonomiaDetalle(gastoVidaMes,cash,pat){
   const IPT=iptNetaMes();
   const drenaje=Math.max(0,(Number(gastoVidaMes)||0)-IPT.mes);

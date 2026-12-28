@@ -629,7 +629,7 @@ nav::-webkit-scrollbar{display:none}
 <div class="topbar">
 <header>
   <div>
-    <div class="logo">Disfruta la Vida <small>· Patrimonio · v172 · <a href="./nueva.html" style="color:inherit">versión nueva</a></small></div>
+    <div class="logo">Disfruta la Vida <small>· Patrimonio · v173 · <a href="./nueva.html" style="color:inherit">versión nueva</a></small></div>
     <div style="font-size:10px;opacity:.85;margin-top:2px" id="hdr-date"></div>
   </div>
   <div class="hdr-right">
@@ -1609,7 +1609,7 @@ nav::-webkit-scrollbar{display:none}
   </div>
 <div class="card">
     <div class="card-hdr"><div class="card-title">Fondos: valor y rentabilidad</div>
-      <div style="font-size:11px;color:var(--muted)">Cobas reconstruido con VL reales (2017→hoy); Magallanes y AZ Valor desde jun-2026. Los triángulos marcan las aportaciones.</div>
+      <div style="font-size:11px;color:var(--muted)">Con los valores liquidativos reales de cada fondo. Los triángulos marcan las aportaciones.</div>
     </div>
     <div style="display:flex;gap:.4rem;margin-bottom:.5rem;flex-wrap:wrap">
       <button type="button" class="btn-xs fondo-mode-btn active" data-mode="eur" onclick="setFondoMode('eur')">€ Valor</button>
@@ -2112,7 +2112,7 @@ function almacenRoto(){
 // ════════════════════════════════════════════════════════════════════
 // Las dos apps usan el mismo motor.js. Si falta, o si es de otra versión que
 // esta página (porque se ha subido uno y no el otro), se dice y no se arranca.
-const MOTOR_ESPERADO='v172';
+const MOTOR_ESPERADO='v173';
 function motorFallo(titulo,detalle){
   if(document.getElementById('motor-fallo'))return;
   const d=document.createElement('div');
@@ -2202,7 +2202,7 @@ if('serviceWorker' in navigator&&(location.protocol==='https:'||location.hostnam
 ALM.listo.then(()=>{
   if(ALM.modo==='roto'){ almacenRoto(); return; }
   const s=document.createElement('script');
-  s.src='motor.js?v=v172';
+  s.src='motor.js?v=v173';
   s.onerror=motorNoCarga;
   s.onload=()=>{ if(typeof MOTOR_VERSION==='undefined')motorComprobar(''); };
   document.body.appendChild(s);

@@ -9,7 +9,7 @@
 //
 // Si se sube una app sin su motor (o al revés), las dos lo detectan por
 // MOTOR_VERSION y no arrancan a medias.
-const MOTOR_VERSION='v172';
+const MOTOR_VERSION='v173';
 // ═══════════════════════════════════════════════════════════════════════
 // DATA MODEL
 // ═══════════════════════════════════════════════════════════════════════
@@ -2352,6 +2352,8 @@ function load(){
   }catch(e){console.warn('mig brk2',e);}
   // Remove phantom stocks left over from old versions (no ops, no value)
   try{const n=cleanupOrphanStocks();if(n>0){save();}}catch(e){console.warn('cleanup error',e);}
+  // v173 · las tablas del año en curso y, el 1 de enero, el paso de año
+  try{ if(puestaAlDia()>0)save(); }catch(e){fallo('puestaAlDia',e)}
 }
 
 // ═══════════════════════════════════════════════════════════════════════
@@ -5109,9 +5111,9 @@ function normReceiptKey(name){
   return s.split(' ').filter(w=>w.length>1).slice(0,3).join(' ');
 }
 // v172 · El mismo recibo llega con nombres distintos según el banco o el
-// formato del extracto («HIDRAQUA, S.A.U.» y «HIDRAQUA, GESTION INTEG»;
-// «ALLIANZ SEGUROS Y REASEGUROS» y «Recibos Sepa Direct Debit transfer to
-// ALLIANZ…»). La clave pasa a ser la marca: la primera palabra con sustancia,
+// formato del extracto («AGUAS X, S.A.U.» y «AGUAS X, GESTION INTEG»;
+// «SEGUROS X Y REASEGUROS» y «Recibos Sepa Direct Debit transfer to
+// SEGUROS X…»). La clave pasa a ser la marca: la primera palabra con sustancia,
 // sin los prefijos del banco ni la forma jurídica. En los anuales, importes muy
 // distintos de la misma marca (dos pólizas, el IBI y la basura) siguen aparte.
 const RECEIPT_PREFIX=/^(?:recibos?\s+sepa\s+direct\s+debit\s+transfer\s+to\s+|recibos?\s+sepa\s+|recibo\s+(?:de\s+)?|adeudo\s+(?:sepa\s+)?(?:de\s+|por\s+)?|domiciliaci[oó]n\s+(?:de\s+)?|cargo\s+(?:por\s+)?(?:recibo\s+)?(?:de\s+)?)/i;
@@ -5287,7 +5289,7 @@ function renderReembForm(){
   let html='<div style="border:1px solid var(--navy);border-radius:10px;padding:.7rem .8rem;margin-bottom:.7rem;background:var(--surface)">'+
     '<div style="font-weight:600;margin-bottom:.4rem">Nueva compensación</div>'+
     '<div style="margin-bottom:.5rem"><label style="font-size:12px;color:var(--muted)">1 · Ingreso a compensar</label><br>'+
-      '<input type="text" id="reemb-incfilter" placeholder="filtrar (p.ej. bizum, antonio)" value="'+String(_reembForm.incFilter||'').replace(/"/g,'&quot;')+'" oninput="reembIncFilter(this.value)" style="font-size:12px;padding:3px 7px;border:1px solid var(--line);border-radius:6px;margin:.2rem 0;width:220px"><br>'+
+      '<input type="text" id="reemb-incfilter" placeholder="filtrar (p.ej. bizum, cena)" value="'+String(_reembForm.incFilter||'').replace(/"/g,'&quot;')+'" oninput="reembIncFilter(this.value)" style="font-size:12px;padding:3px 7px;border:1px solid var(--line);border-radius:6px;margin:.2rem 0;width:220px"><br>'+
       '<select id="reemb-incsel" onchange="reembPickIncome(this.value)" style="font-size:12px;padding:4px 7px;border:1px solid var(--line);border-radius:6px;max-width:100%;min-width:280px"></select></div>';
   if(_reembForm.incomeId){
     html+='<div style="margin-bottom:.4rem"><label style="font-size:12px;color:var(--muted)">2 · Gastos que reembolsa (marca uno o varios; añade una nota a cada uno)</label></div>'+
@@ -6814,9 +6816,13 @@ function renderAnalisisChart(closed,open){
 //   + productividad = devengos. Exacto.
 //
 // Retribuciones 2026 — RD-ley 14/2025, tablas de la Secretaría de Estado de
-// Presupuestos. Importes MENSUALES en euros.
-const RET_SB={A1:1387.24,A2:1199.52,B:1048.55,C1:900.63,C2:749.58,E:686.71};
-const RET_TRI={A1:53.39,A2:43.54,B:38.20,C1:32.96,C2:22.44,E:16.86};
+// Presupuestos. Importes MENSUALES en euros. v173 · Son las de arranque: al
+// abrir, ponTablas() pone las del año en curso (RET_VERS, más abajo).
+const RET_SB={A1:1387.24,A2:1199.52,B:1048.55,C1:900.63,C2:749.58,E:686.07};
+const RET_TRI={A1:53.39,A2:43.54,B:38.20,C1:32.96,C2:22.44,E:16.90};
+// v173 · sueldo y trienio dentro de cada paga extra: son otros importes
+const RET_SBX={A1:856.05,A2:874.83,B:906.26,C1:778.42,C2:742.75,E:686.07};
+const RET_TRIX={A1:32.96,A2:31.74,B:33.03,C1:28.45,C2:22.20,E:16.90};
 const RET_CD={1:114.81,2:135.84,3:156.91,4:177.92,5:198.97,6:213.02,7:227.07,8:241.09,9:255.17,
   10:269.20,11:297.24,12:325.35,13:353.44,14:381.57,15:409.59,16:437.73,17:465.75,18:493.86,
   19:521.94,20:550.01,21:592.11,22:637.73,23:683.48,24:729.14,25:774.86,26:873.38,27:995.47,
@@ -6868,14 +6874,20 @@ function setPuestoActual(id){
 }
 
 // ─── Bruto anual de un puesto ───────────────────────────────────────
-// 12 mensualidades completas + 2 pagas extra (sueldo, trienios, destino y la
-// parte del específico que corresponda) + la productividad.
+// 12 mensualidades completas + 2 pagas extra + la productividad.
+// v173 · Cada paga extra lleva el sueldo y los trienios de su propia tabla (los
+// del mes son mayores), el destino y el específico enteros. Antes se sacaba del
+// sueldo del mes y dos tercios del específico: salía bien para tu puesto y mal
+// para los demás. La productividad es la de la previsión:
+// la fija y los dos pagos semestrales al mínimo, sin remanente.
 function puestoBruto(p){
   const c=puestosCfg();
   const sb=RET_SB[p.grupo]||0, cd=RET_CD[p.nivel]||0, ce=Number(p.ce)||0, tri=Number(c.trienios)||0;
   const mes=sb+tri+cd+ce;
-  const extra=sb+tri+cd+ce*(Number(c.factorCE)||0);
-  const prodAnio=(Number(c.prodMes)||0)*12+(Number(c.prodExtraAnio)||0);
+  const g0=((c.lista||[]).find(x=>x.propio)||p).grupo;
+  const trix=c.triN?Object.keys(c.triN).reduce((s,g)=>s+c.triN[g]*(RET_TRIX[g]||0),0):(RET_TRI[g0]?tri*RET_TRIX[g0]/RET_TRI[g0]:tri);
+  const extra=(RET_SBX[p.grupo]||0)+trix+cd+ce;
+  const prodAnio=c._sinProd?0:(Number(c.prodMes)||0)*12+prodSemDe()*2;
   return {sb,tri,cd,ce,mes,extra,prodAnio,
     anual:mes*12+extra*2+prodAnio,
     mesMedio:(mes*12+extra*2+prodAnio)/12};
@@ -7031,7 +7043,10 @@ function prodClasifAnio(P){
   const T=prodTipos();
   const orden=P.pagos.map((x,i)=>({...x,k:prodKey(x,i),idx:i}))
     .sort((a,b)=>b.importe-a.importe);
-  const grandes=new Set(orden.slice(0,2).map(x=>x.k));   // los dos mayores, si no hay nada mejor
+  // v173 · y que se parezcan a los demás: a principio de año, un pago pequeño y
+  // sin nombre no es el del semestre aunque sea el mayor que ha llegado
+  const tope=prodPagosPorAnio().reduce((s,A)=>A.pagos.reduce((t,x)=>Math.max(t,x.importe),s),0);
+  const grandes=new Set(orden.slice(0,2).filter(x=>x.importe>=tope*0.5).map(x=>x.k));   // los dos mayores, si no hay nada mejor
   const pagos=P.pagos.map((x,i)=>{
     const k=prodKey(x,i);
     const deNom=prodTipoPorNombre(x.nombre);
@@ -7103,17 +7118,7 @@ function renderBrutoReal(){
       '<span style="color:var(--muted);font-size:10.5px">La tabla de puestos sirve para comparar puestos entre sí. Para cuadrar con Hacienda, la cifra es la de arriba.</span>'+
     '</div>';
   }
-  const pr=prodAnioRef();
-  if(pr&&Math.abs(pr.total-(Number(c.prodExtraAnio)||0))>1){
-    h+='<div style="margin-top:.5rem;padding:.45rem .6rem;border:1px solid var(--amber);border-radius:6px;font-size:11px">'+
-      '<strong style="color:var(--amber)">El remanente de la tabla está desfasado.</strong> '+
-      'En la tabla de puestos hay '+fmt2(Number(c.prodExtraAnio)||0)+'€, pero en '+pr.anio+' cobraste <strong>'+
-      fmt2(pr.total)+'€</strong> en '+pr.pagos.length+' pago(s): '+
-      pr.pagos.map(x=>fmtMes(x.ym)+' '+fmt2(x.importe)+'€').join(' · ')+'. '+
-      'Todos los puestos salen '+fmt2(Math.abs(pr.total-(Number(c.prodExtraAnio)||0)))+'€ '+
-      (pr.total>(Number(c.prodExtraAnio)||0)?'por debajo':'por encima')+' de lo real. '+
-      '<button type="button" class="btn-xs" onclick="aplicarProdReal()">Usar '+fmt2(pr.total)+'€</button></div>';
-  }
+  // v173 · la tabla cuenta la productividad al mínimo, a propósito: ya no se avisa de que se cobró más
   box.innerHTML=h;
   markScrollables(box);
 }
@@ -7129,10 +7134,9 @@ function renderBrutoReal(){
 // representan, porque es exactamente lo que desaparecería.
 function netoSinProd(p){
   const c=puestosCfg();
-  const pm=c.prodMes, pe=c.prodExtraAnio;
-  c.prodMes=0; c.prodExtraAnio=0;
+  c._sinProd=true;   // v173
   let r=null;
-  try{ r=perfilYo(p); } finally { c.prodMes=pm; c.prodExtraAnio=pe; }
+  try{ r=perfilYo(p); } finally { delete c._sinProd; }
   return r;
 }
 function renderPuestosProd(){
@@ -7149,14 +7153,9 @@ function renderPuestosProd(){
   const fila=(nom,anio,nota)=>'<tr><td style="text-align:left">'+nom+
     (nota?'<div style="font-size:9px;color:var(--faint)">'+nota+'</div>':'')+'</td>'+
     '<td>'+fmt2(anio)+'€</td><td>'+fmt2(anio/12)+'€</td><td>'+pc2(anio)+'%</td></tr>';
-  // el reparto entre objetivos y remanente sale de cómo tengas clasificados los
-  // pagos del año de referencia; si la tabla usa otra cifra total, se prorratea
+  // v173 · la tabla lleva los dos pagos semestrales al mínimo y ningún remanente
   const C=prodClasifAnio(prodAnioRef());
-  let objExtra=remAnio, remSolo=0;
-  if(C&&C.total>0){
-    objExtra=remAnio*(C.obj/C.total);
-    remSolo =remAnio*(C.rem/C.total);
-  }
+  const objExtra=remAnio, remSolo=0;
   const Y=perfilYo(p), Ysin=netoSinProd(p);
   const caida=Y.netoMes-Ysin.netoMes;
   const ref=prodAnioRef();
@@ -7167,8 +7166,8 @@ function renderPuestosProd(){
       '<thead><tr><th style="text-align:left">Concepto</th><th>Al año</th><th>Entre 12</th><th>% del bruto</th></tr></thead><tbody>'+
       fila('Productividad fija mensual',objAnio,fmt2(Number(c.prodMes)||0)+'€ a cuenta todos los meses')+
       fila('Productividad por objetivos',objExtra,
-           C?(C.pagos.filter(x=>x.tipo==='obj').length+' pago(s) grandes al año · oscila'):'pagos grandes, oscilan')+
-      fila('Remanente',remSolo,'reparto de lo que sobra · aleatorio, puede ser cero')+
+           'dos pagos al año, al mínimo')+
+      fila('Remanente',remSolo,'reparto de lo que sobra · puede ser cero, no se cuenta')+
       '<tr style="font-weight:700;border-top:1px solid var(--border)">'+
         '<td style="text-align:left">Total</td><td>'+fmt2(totAnio)+'€</td><td>'+fmt2(totAnio/12)+'€</td>'+
         '<td>'+pc2(totAnio)+'%</td></tr>'+
@@ -7194,7 +7193,7 @@ function renderPuestosProd(){
       '</div>'+
       '<div style="font-size:10px;color:var(--faint);margin-top:.3rem">'+
         'Objetivos '+fmt2(C.obj)+'€ · Remanente '+fmt2(C.rem)+'€ · Total '+fmt2(C.total)+'€'+
-        (Math.abs(C.total-remAnio)>1?(' — la tabla está usando '+fmt2(remAnio)+'€ en total, así que estas cifras se quedan cortas.'):'')+
+        '. La tabla de arriba solo cuenta los dos pagos semestrales, al mínimo.'+
       '</div></div>'):'')+
     '</div>';
   markScrollables(box);
@@ -7808,17 +7807,16 @@ function _puestosExtra(A,Y,curIdx){
     '<label>Trienios <input type="text" value="'+fmt2(c.trienios)+'" onchange="setPuestoCfg(\'trienios\',this.value)" style="width:60px;font-size:11px;text-align:right">€/mes</label>'+
     '<label>Productividad <input type="text" value="'+fmt2(c.prodMes)+'" onchange="setPuestoCfg(\'prodMes\',this.value)" style="width:56px;font-size:11px;text-align:right">€/mes</label>'+
     '<label>+ variable anual <input type="text" value="'+fmt2(c.prodExtraAnio)+'" onchange="setPuestoCfg(\'prodExtraAnio\',this.value)" style="width:60px;font-size:11px;text-align:right">€</label>'+
-    '<label>Específico en pagas extra <input type="text" value="'+(c.factorCE*100).toFixed(2)+'" onchange="setPuestoCfg(\'factorCE\',(parseFloat(String(this.value).replace(\',\',\'.\'))||0)/100)" style="width:52px;font-size:11px;text-align:right">%</label>'+
+    ''+
     '</div>'+
     '<div style="font-size:11px;color:var(--muted);margin-top:.45rem;line-height:1.55">'+
     'Los dos perfiles comparten sueldo, trienios, productividad y cotizaciones: lo único que cambia es que tú cobras la IPT '+
     'y tienes discapacidad reconocida. El compañero se calcula como <strong>declaración individual, soltero, sin hijos y '+
     'sin ninguna otra renta</strong>; si el tuyo tiene hijos o vivienda, su neto sería otro.'+
     '<br><br>Los <strong>trienios</strong> conservan el valor del grupo en que se ganaron: pon lo que cobras al mes por todos. '+
-    'El <strong>'+(c.factorCE*100).toFixed(2)+'%</strong> del específico en las pagas extra se deduce de la nómina de junio. '+
+    'Las pagas extra llevan el sueldo y los trienios de su propia tabla, y el destino y el específico enteros. '+
     'Los <strong>complementos específicos</strong> de los demás puestos están deducidos de la tabla que traía la app y '+
-    'actualizados a 2026; el tuyo es el real. Sueldo base, trienios y complemento de destino son las tablas oficiales de 2026 '+
-    '(RD-ley 14/2025) y cuadran con tu nómina al céntimo.</div></details>';
+    'actualizados a '+RET_ANIO+'; el tuyo es el real. Sueldo base, trienios y complemento de destino son las tablas oficiales de '+RET_ANIO+'.</div></details>';
   return d;
 }
 
@@ -8010,7 +8008,7 @@ function getNominaData(){
 // v130 · LAS TRES FICHAS DEL DASHBOARD LEÍAN DEL SITIO EQUIVOCADO
 // ════════════════════════════════════════════════════════════════════
 // Impuestos decía "introduce nóminas con el formulario" teniendo veintiuna
-// cargadas, y el análisis de gastos salía en blanco con 1.034 gastos
+// cargadas, y el análisis de gastos salía en blanco con cientos de gastos
 // apuntados. Las dos miraban `records` —los registros mensuales guardados—
 // en vez de los datos reales. Y el último registro guardado es de enero de
 // 2026, así que el dashboard llevaba siete meses enseñando el vacío.
@@ -8999,7 +8997,7 @@ function apuntesFuturosHTML(){
 
 function staleBalances(days){
   // v110 · getLatestBalance devuelve el IMPORTE, no la entrada. El código
-  // anterior hacía new Date(2057.91).date → NaN, y NaN<lim es false: el aviso
+  // anterior hacía new Date(importe).date → NaN, y NaN<lim es false: el aviso
   // de "saldo viejo" no saltaba NUNCA. La app te decía "todo en orden" con
   // fondos sin tocar desde hacía meses.
   const lim=Date.now()-days*864e5;
@@ -9552,9 +9550,9 @@ function recatNorm(s){
 function recatTokens(name){
   return recatNorm(cleanDesc(name)).split(' ').filter(w=>w.length>2&&!/\d/.test(w)&&!RECAT_STOP.has(w));
 }
-// Agrupa "AMZN MKTP ES 8T68D94M5" y "AMZN MKTP ES T19RW1DB5" bajo la misma clave.
-// Fuera pasarelas y topónimos: así "PAYPAL *TEMU" agrupa por "temu" y
-// "DECATHLON MURCIA THADER" por "decathlon", que es lo que identifica el gasto.
+// Agrupa "AMZN MKTP ES A1B2C3" y "AMZN MKTP ES D4E5F6" bajo la misma clave.
+// Fuera pasarelas y topónimos: así "PAYPAL *TIENDA" agrupa por "tienda" y
+// "DEPORTES MADRID CENTRO" por "deportes", que es lo que identifica el gasto.
 function recatKey(name){
   const all=recatTokens(name);
   const t=all.filter(w=>!RECAT_PAY.has(w)&&!RECAT_GEO.has(w));
@@ -9583,11 +9581,11 @@ function recatBuildIndex(){
   _recatIndex=idx;
 }
 // Pasarelas de pago: aparecen en el concepto pero no dicen NADA del gasto.
-// Sin esto, "PAYPAL *EURODEPOTES" acababa en Suscripciones sólo porque
+// Sin esto, "PAYPAL *FERRETERIA" acababa en Suscripciones sólo porque
 // la mayoría de tus cargos de PayPal lo son.
 const RECAT_PAY=new Set(['paypal','bizum','sumup','redsys','stripe','klarna','izettle','tpv','visa','mastercard','maestro','contactless','revolut','payu','adyen','verse','twyp','applepay','gpay','shopify','wallet']);
 // Topónimos: "MEDIA MARKT MURCIA" no es Hogar por ser de Murcia.
-const RECAT_GEO=new Set(['madrid','barcelona','valencia','sevilla','zaragoza','malaga','murcia','palma','bilbao','alicante','cordoba','valladolid','vigo','gijon','coruna','vitoria','granada','elche','oviedo','badalona','cartagena','terrassa','jerez','sabadell','mostoles','alcala','pamplona','almeria','fuenlabrada','leganes','donostia','santander','castellon','burgos','albacete','getafe','alcorcon','logrono','salamanca','huelva','marbella','lleida','tarragona','leon','cadiz','jaen','ourense','girona','lugo','caceres','melilla','ceuta','toledo','pontevedra','palencia','zamora','avila','segovia','soria','cuenca','teruel','huesca','merida','guadalajara','alcasser','picassent','thader','condomina','espinardo','alcantarilla','torrevieja','orihuela','molina','nueva','centro','sur','norte','este','oeste']);
+const RECAT_GEO=new Set(['madrid','barcelona','valencia','sevilla','zaragoza','malaga','murcia','palma','bilbao','alicante','cordoba','valladolid','vigo','gijon','coruna','vitoria','granada','elche','oviedo','badalona','cartagena','terrassa','jerez','sabadell','mostoles','alcala','pamplona','almeria','fuenlabrada','leganes','donostia','santander','castellon','burgos','albacete','getafe','alcorcon','logrono','salamanca','huelva','marbella','lleida','tarragona','leon','cadiz','jaen','ourense','girona','lugo','caceres','melilla','ceuta','toledo','pontevedra','palencia','zamora','avila','segovia','soria','cuenca','teruel','huesca','merida','guadalajara','alcasser','picassent','thader','condomina','espinardo','alcantarilla','torrevieja','orihuela','molina','alcobendas','torrejon','parla','coslada','majadahonda','pozuelo','aranjuez','reus','mataro','cornella','hospitalet','manresa','sitges','figueres','vilanova','benidorm','gandia','sagunto','paterna','torrent','alcoy','elda','petrer','villena','denia','javea','calpe','altea','lorca','aguilas','yecla','jumilla','cieza','motril','ronda','estepona','fuengirola','torremolinos','linares','ubeda','antequera','ecija','utrera','algeciras','sanlucar','ferrol','compostela','aviles','langreo','mieres','irun','eibar','getxo','barakaldo','portugalete','calahorra','tudela','aranda','ponferrada','plasencia','almendralejo','puertollano','talavera','tomelloso','hellin','almansa','ibiza','mahon','manacor','arrecife','maspalomas','telde','laguna','xanadu','parquesur','plenilunio','bonaire','maquinista','marineda','zenia','nueva','centro','sur','norte','este','oeste']);
 // Sinónimos de comercio → se resuelven contra TUS categorías propias por nombre
 const RECAT_ALIAS=[[/\bamzn\b|\bamazon\b/,'amazon'],[/aliexpress|\bali ?express\b/,'aliexpress']];
 const RECAT_HINTS=[
@@ -10830,11 +10828,11 @@ function rentasAplicar(lista,fuente){
 // ── Las compras y ventas, que XTB mete en la misma hoja de caja ────
 // No hay un archivo aparte como en DEGIRO: la compra de una acción aparece
 // como un apunte de caja negativo cuyo comentario dice lo que se compró
-// ("OPEN BUY 121/121.6545 @ 8.220"). De ahí salen títulos y precio.
+// ("OPEN BUY 10/10.5 @ 20.00"). De ahí salen títulos y precio.
 // Una misma compra puede venir partida en dos apuntes —los títulos enteros
 // por un lado y la fracción por otro—, así que se agrupan por número de
-// posición: 121 acciones + 0,6545 acciones son UNA compra de 121,6545.
-const XTB_OPRX=/(OPEN|CLOSE)\s+(BUY|SELL)\s+(?:[A-Za-z][A-Za-z0-9.\-]*\s+)?([\d.,]+)(?:\s*\/\s*([\d.,]+))?\s*@\s*([\d.,]+)/i;   // v165 · desde octubre de 2026 XTB mete el ticker: «OPEN BUY FMC.US 253/253.8851 @ 8.71»
+// posición: 10 acciones + 0,5 acciones son UNA compra de 10,5.
+const XTB_OPRX=/(OPEN|CLOSE)\s+(BUY|SELL)\s+(?:[A-Za-z][A-Za-z0-9.\-]*\s+)?([\d.,]+)(?:\s*\/\s*([\d.,]+))?\s*@\s*([\d.,]+)/i;   // v165 · desde octubre de 2026 XTB mete el ticker: «OPEN BUY ABC.US 10/10.5 @ 20.00»
 function xtbOperaciones(ops){
   const g={}, comis={};
   (ops||[]).forEach(o=>{
@@ -11879,9 +11877,9 @@ function stkCarteraDiaria(desde){
 // v117 · ESCALA Y DIVISA DE LOS PRECIOS IMPORTADOS
 // ════════════════════════════════════════════════════════════════════
 // Investing te da el precio en la moneda del mercado donde cotiza la acción, y
-// las bolsas de Londres cotizan en PENIQUES, no en libras. C&C Group aparecía a
+// las bolsas de Londres cotizan en PENIQUES, no en libras. Una acción aparecía a
 // X cuando en realidad valía Y €: con Y títulos eso son X€ en vez
-// de X€. De ahí el millón de euros del 23 de junio.
+// de X€.
 // Lo mismo, más suave, con las americanas: vienen en dólares.
 //
 // No hay que fiarse de adivinar por el nombre ni por el ISIN. Se compara el
@@ -12053,8 +12051,8 @@ function dgFecha(s){
   const i=String(s||'').match(/^(\d{4})-(\d{2})-(\d{2})/);
   return i?i[0]:null;
 }
-// Los nombres de DEGIRO no son los tuyos: "BELLRING BRANDS, INC." contra
-// "Bellring Brands Inc". Se quitan las formas societarias y la puntuación.
+// Los nombres de DEGIRO no son los tuyos: "EJEMPLO BRANDS, INC." contra
+// "Ejemplo Brands Inc". Se quitan las formas societarias y la puntuación.
 function dgNorm(s){
   return String(s||'').normalize('NFD').replace(/[̀-ͯ]/g,'')   // fuera acentos
     .toUpperCase()
@@ -12062,8 +12060,8 @@ function dgNorm(s){
     .replace(/\b(S\s*A|N\s*V|PLC|INC|AG|LTD|SE|SA|NV|CORP|CORPORATION|HOLDINGS?|GROUP|CLASS\s+[A-Z]|COMPANY|CO)\b/g,' ')
     .replace(/\s+/g,' ').trim();
 }
-// Los nombres que tú tecleaste no siempre son los del bróker: «Pernord Ricard»
-// contra «PERNOD RICARD», «Dassault Systèmes» con acento contra sin él. Una
+// Los nombres que tú tecleaste no siempre son los del bróker: «Ejempol Brands»
+// contra «EJEMPLO BRANDS», «Système» con acento contra sin él. Una
 // distancia de edición pequeña sobre nombres largos es un error de tecleo, no
 // dos empresas distintas — y crear una acción duplicada sería mucho peor.
 function dgDist(a,b){
@@ -13643,7 +13641,10 @@ const IRPF_AUTON_ANIOS={
 };
 // Hasta qué año están revisadas las tablas fiscales (escalas, ITP, AJD). Cada
 // enero de un año posterior, «Te toca» avisa de que hay que repasarlas.
-const TABLAS_FISCALES_ANIO=2026;
+// v173 · 2027 revisado: la escala estatal y el ITP y el AJD valencianos siguen
+// igual; la autonómica de 2027 ya estaba. El Real Decreto-ley 38/2026 solo
+// cambia la deducción de quien gana menos de 23.171,89 € y no tiene otras rentas.
+const TABLAS_FISCALES_ANIO=2027;
 function escalaAuton(ccaa,anio){
   const y=Number(anio)||Number(todayISO().slice(0,4));
   const H=IRPF_AUTON_ANIOS[ccaa];
@@ -13751,16 +13752,16 @@ function fiscalNorm(s){
 // Descompone una nómina en lo que se repite y lo que no.
 function fiscalNomPartes(n){
   const nd=n.nd||{}, dev=nd.devengos||[];
-  let fijo=0, varia=0, irreg=0;
+  let fijo=0, varia=0, irreg=0, atr=0;
   dev.forEach(c=>{
     const a=Number(c.amount)||0, nm=fiscalNorm(c.name);
     if(NOM_FIJOS.test(nm)) fijo+=a; else varia+=a;
-    if(NOM_IRREGULAR.test(nm)) irreg+=a;
+    if(NOM_IRREGULAR.test(nm)) irreg+=a; else if(/atraso|regulariz/.test(nm)) atr+=a;   // v173
   });
   if(!dev.length) fijo=Number(nd.total_dev)||0;   // nómina sin desglose
   const irpf=Number(nd.irpf_importe)||0;
   const cot=Math.max(0,(Number(nd.total_ded)||0)-irpf);   // MUFACE + derechos pasivos
-  return {fijo,varia,irreg,total:fijo+varia,irpf,cot,pct:Number(nd.irpf_pct)||0};
+  return {fijo,varia,irreg,atr,total:fijo+varia,irpf,cot,pct:Number(nd.irpf_pct)||0};
 }
 
 // ── Rendimientos del trabajo: nóminas reales + proyección ────────────
@@ -13813,14 +13814,15 @@ function fiscalTrabajo(anio){
     const mm=String(n.ym||'').slice(5,7); if(!mm)return;
     const P=fiscalNomPartes(n);
     const p=patron[mm]=patron[mm]||{fijo:0,varia:0,cot:0};
-    p.fijo+=P.fijo; p.varia+=P.varia; p.cot+=P.cot;
+    p.fijo+=P.fijo; p.varia+=P.varia-P.irreg-P.atr; p.cot+=P.cot;   // v173 · sin sentencias ni atrasos: no se repiten
   });
   const hoy=todayISO();
   const anioHoy=Number(hoy.slice(0,4));
   const cerrado=anio<anioHoy;
   let proy=0, cotProy=0, retProy=0;
   const detProy=[];
-  if(!cerrado&&fijoUlt>0){
+  // v173 · también en el año recién cerrado, mientras falten nóminas suyas: si no, el 1 de enero la renta bajaba de golpe
+  if(fijoUlt>0&&(!cerrado||mesesConDato.size<12)){
     for(let m=1;m<=12;m++){
       const mm=String(m).padStart(2,'0');
       if(mesesConDato.has(mm))continue;
@@ -13853,7 +13855,7 @@ function fiscalIPT(anio){
   const cerrado=anio<Number(hoy.slice(0,4));
   const ult=L.length?(Number(L[L.length-1].amt)||0):0;
   const pagas=(typeof iptNumPagas==='function')?iptNumPagas():14;
-  const restantes=cerrado?0:Math.max(0,pagas-L.length);
+  const restantes=(cerrado&&L.length<pagas-3)?0:Math.max(0,pagas-L.length);   // v173 · la paga de diciembre que aún no se ha importado
   return {cobrado,n:L.length,ult,proy:ult*restantes,total:cobrado+ult*restantes,cerrado};
 }
 
@@ -14580,14 +14582,14 @@ const CP_ESCALA=[0,1.24,2.55,3.88,5.31,6.83,8.43,10.11,11.88,13.73,15.67,
   48.84,52.50,56.15,59.81,63.46,67.11,70.77,74.42,78.08,81.73,
   85.38,89.04,92.69,96.35,100.00];
 // Haberes reguladores de CÁLCULO de pensiones — RD 241/2026, anexo III (€/año)
-const CP_HABER_2026={A1:52697.06,A2:41473.91,B:36317.13,C1:31852.67,C2:25200.74,E:21485.65};
-const CP_HABER_2025={A1:51311.65,A2:40383.55,B:35362.35,C1:31015.26,C2:24538.21,E:20920.79};
+// v173 · Los de arranque; al abrir, ponTablas() pone los del año en curso (CP_HABERES)
+const CP_HABER_HOY={A1:52697.06,A2:41473.91,B:36317.13,C1:31852.67,C2:25200.74,E:21485.65};
 // Haberes reguladores a efectos de COTIZACIÓN (Ley 31/2022, PGE 2023, congelados
 // por prórroga presupuestaria). Sirven para reconocer el régimen desde la nómina:
 // derechos pasivos 3,86% y MUFACE 1,69%, en 14 pagas.
 const CP_COTIZ={A1:42813.66,A2:33695.42,B:29505.79,C1:25878.65,C2:20474.32,E:17455.98};
-const CP_MAX_2026_MES=3359.60, CP_MAX_2026_ANIO=47034.40;  // tope de pensión pública 2026
-const CP_REVAL={2025:0.028,2026:0.027};
+const CP_TOPE={mes:3359.60,anio:47034.40,y:2026};           // tope de pensión pública, el del año en curso
+const CP_REVAL={2025:0.028,2026:0.027,2027:0.035};          // 2027: Real Decreto-ley 46/2026
 const CP_GRUPOS=['A1','A2','B','C1','C2','E'];
 
 function pensionCfg(){
@@ -14616,7 +14618,7 @@ function pensionCfg(){
   if(c.totaliza==null)c.totaliza=false;              // ¡ojo! totalizar obliga a elegir
   if(c.demoraOn==null)c.demoraOn=true;
   if(c.ipt20==null)c.ipt20=true;                     // contar el +20% al dejar de trabajar
-  if(c.haberReg==null)c.haberReg=CP_HABER_2026[c.grupo]||CP_HABER_2026.C1;
+  if(c.haberReg==null)c.haberReg=CP_HABER_HOY[c.grupo]||CP_HABER_HOY.C1;
   if(c.iptMes==null){
     const ult=incomeLog.filter(x=>x.cat==='ipt').sort((a,b)=>String(b.date).localeCompare(String(a.date)))[0];
     c.iptMes=ult?Math.round((ult.amt||0)*100)/100:0;
@@ -14646,7 +14648,7 @@ function setPension(k,v){
              'cpPagas','nacimiento','aniosRGSSprevios','iptPct','discapacidad'];
   const bool=['totaliza','demoraOn','ipt20','asistencia','verNeto'];
   c[k]=bool.includes(k)?!!v:(num.includes(k)?(parseFloat(String(v).replace(',','.'))||0):v);
-  if(k==='grupo'){c.haberReg=CP_HABER_2026[v]||c.haberReg;}
+  if(k==='grupo'){c.haberReg=CP_HABER_HOY[v]||c.haberReg;}
   save(); renderPension();
 }
 function setPensionReval(anio,cual,v){
@@ -14694,8 +14696,8 @@ function jubCalculo(fechaJub){
   const c=pensionCfg();
   if(!c.fIngreso||!fechaJub)return null;
   const hayDosCuerpos=!!(c.fGrupo2&&c.fGrupo2>c.fIngreso&&c.fGrupo2<=fechaJub);
-  const R1=(CP_HABER_2026[c.grupoIni]||CP_HABER_2026.C2);
-  const R2=(CP_HABER_2026[c.grupo]||CP_HABER_2026.C1);
+  const R1=(CP_HABER_HOY[c.grupoIni]||CP_HABER_HOY.C2);
+  const R2=(CP_HABER_HOY[c.grupo]||CP_HABER_HOY.C1);
   const mesesTotal=jubMeses(c.fIngreso,fechaJub);
   const mesesT1=hayDosCuerpos?jubMeses(c.fIngreso,c.fGrupo2):mesesTotal;
   const mesesT2=hayDosCuerpos?jubMeses(c.fGrupo2,fechaJub):0;
@@ -14724,7 +14726,7 @@ function jubDemora(fechaJub){
   const anios=Math.floor(m/12);
   const semestreExtra=(anios>=2&&m%12>=6)?1:0;
   const puntos=anios*0.04+semestreExtra*0.02;
-  const R2=(CP_HABER_2026[c.grupo]||CP_HABER_2026.C1);
+  const R2=(CP_HABER_HOY[c.grupo]||CP_HABER_HOY.C1);
   return {meses:m,anios,semestreExtra,puntos,extra:R2*puntos};
 }
 
@@ -14818,8 +14820,8 @@ function jubEscenario(fechaJub,etiqueta){
     K,D,I,cpAnual,cpMes,iptMes:I.mes,iptAnual,
     totalAnual,totalMes:totalAnual/12,
     irpf:F,netoAnual:F.neto,netoMes:F.neto/12,tipoMedio:F.tipoMedio,
-    topeSupera:totalAnual>CP_MAX_2026_ANIO,
-    pctTope:totalAnual/CP_MAX_2026_ANIO};
+    topeSupera:totalAnual>CP_TOPE.anio,
+    pctTope:totalAnual/CP_TOPE.anio};
 }
 // Una fila por año, desde el primero en que puede jubilarse hasta el tope de
 // prórroga. Es la tabla que contesta "¿y si aguanto un año más?".
@@ -15111,9 +15113,9 @@ function renderPension(){
   // ── 8. Tope conjunto ──────────────────────────────────────────────
   const peor=T.filas[T.filas.length-1];
   if(peor){
-    const pctT=peor.totalAnual/CP_MAX_2026_ANIO;
+    const pctT=peor.totalAnual/CP_TOPE.anio;
     h+='<div style="font-size:11.5px;color:'+(pctT>0.9?'var(--amber)':'var(--muted)')+';margin-top:.5rem">'+
-      'El tope de pensiones públicas de 2026 es <strong>'+eur(CP_MAX_2026_ANIO)+'/año</strong> ('+eur(CP_MAX_2026_MES)+'/mes) '+
+      'El tope de pensiones públicas de '+CP_TOPE.y+' es <strong>'+eur(CP_TOPE.anio)+'/año</strong> ('+eur(CP_TOPE.mes)+'/mes) '+
       'y se aplica a la <strong>suma</strong> de las dos, no a cada una (art. 3 del RD 241/2026). '+
       'Tu escenario más alto llegaría a '+eur(peor.totalAnual)+'/año, el <strong>'+Math.round(pctT*100)+'%</strong> del tope'+
       (pctT>1?': habría recorte.':'. No te recorta.')+'</div>';
@@ -15142,11 +15144,11 @@ function renderPension(){
     'Cuando se publique la revalorización de un año, escríbela y todo lo posterior se recalcula. '+
     'En blanco se usa el '+num('revalDefaultPct',(c.revalDefault*100).toFixed(1),46,'0.1')+'% por defecto.</div>';
   const y0=new Date().getFullYear();
-  let hab=CP_HABER_2026[c.grupo]||c.haberReg, ipt=c.iptMes;
+  let hab=CP_HABER_HOY[c.grupo]||c.haberReg, ipt=c.iptMes;
   h+='<div class="tbl-scroll" style="max-height:220px;overflow:auto"><table class="detail-table" style="font-size:11px">'+
     '<thead><tr><th>Año</th><th>Reval. CP</th><th>Reval. IPT</th><th class="jub-x">Haber regulador '+c.grupo+'</th><th>IPT/mes</th></tr></thead><tbody>';
   for(let y=y0;y<=Number(F.fMax.slice(0,4));y++){
-    if(y>2026){hab*=(1+pensionReval(y,'cp'));ipt*=(1+pensionReval(y,'ipt'));}
+    if(y>y0){hab*=(1+pensionReval(y,'cp'));ipt*=(1+pensionReval(y,'ipt'));}   // v173 · las tablas ya son las de este año
     const propio=!!(c.reval[y]);
     h+='<tr'+(propio?' style="background:color-mix(in srgb,var(--teal) 7%,transparent)"':'')+'><td>'+y+'</td>'+
       '<td><input type="number" step="0.1" value="'+(c.reval[y]&&c.reval[y].cp!=null?(c.reval[y].cp*100).toFixed(1):'')+
@@ -15166,7 +15168,7 @@ function renderPension(){
     'del subgrupo '+c.grupo+' ('+eur(CP_COTIZ[c.grupo]||0)+'/año, congelado desde los PGE 2023). '+
     'Eso da '+eur2((CP_COTIZ[c.grupo]||0)*0.0386/14)+' y '+eur2((CP_COTIZ[c.grupo]||0)*0.0169/14)+' al mes: exactamente lo que te retienen.'+
     '<br><br><strong>La pensión</strong> no se calcula sobre esa base sino sobre el haber regulador de cálculo, que es mayor: '+
-    eur(CP_HABER_2026[c.grupo]||0)+'/año para '+c.grupo+' en 2026 (RD 241/2026, anexo III).'+
+    eur(CP_HABER_HOY[c.grupo]||0)+'/año para '+c.grupo+' en '+CP_TOPE.y+'.'+
     (K&&K.K.hayDosCuerpos?('<br><br><strong>Como has servido en dos cuerpos</strong> se aplica el art. 31.2: '+
       'P = R₁·C₁ + (R₂−R₁)·C₂, en orden cronológico. Para ti R₁ = '+eur(K.K.R1)+' ('+c.grupoIni+') y '+
       'R₂ = '+eur(K.K.R2)+' ('+c.grupo+'), con un salto de '+eur(K.K.R2-K.K.R1)+'. '+
@@ -15190,6 +15192,481 @@ function renderPension(){
 
   box.innerHTML=h;
   markScrollables(box);
+}
+
+
+// ════════════════════════════════════════════════════════════════════
+// v173 · LAS TABLAS DE CADA AÑO
+// ════════════════════════════════════════════════════════════════════
+// Hasta la v172 el motor solo sabía las tablas de 2026. Aquí están todas las
+// que hacen falta para reconstruir un año entero, con la norma que las aprobó
+// y la nómina del Estado en que se empezaron a pagar. Son públicas:
+// «Retribuciones del personal funcionario», de la Dirección General de Costes
+// de Personal, y el anexo III de la norma que revaloriza las pensiones cada año.
+//   sb, tri    sueldo y un trienio, al mes
+//   sbx, trix  sueldo y un trienio dentro de cada paga extra: son otros importes
+//   cd         complemento de destino por nivel: igual en el mes y en la extra
+// El específico también se cobra en catorce partes iguales. Hasta la v172 las
+// pagas extra se sacaban con el sueldo del mes y dos tercios del específico: al
+// puesto de la nómina le salía bien por construcción y a los demás, no.
+const _porG=L=>{ const o={}; ['A1','A2','B','C1','C2','E'].forEach((g,i)=>{o[g]=L[i];}); return o; };
+function _r2(v){ v=Number(v)||0; return (v<0?-1:1)*Math.round(Math.abs(v)*100+1e-7)/100; }
+const _cd26={...RET_CD};
+const _cdPor=(o,f)=>{ const r={}; Object.keys(o).forEach(n=>{r[n]=_r2(o[n]*f);}); return r; };
+const _cd25=_cdPor(_cd26,1/1.015), _cd24b=_cdPor(_cd25,1/1.025);
+const RET_VERS=[
+  {id:'2024',de:2024,sube:2,idx:1.02,paga:'2024-07',norma:'Real Decreto-ley 4/2024',
+   sb:_porG([1326.90,1147.35,1002.94,861.46,716.98,656.23]),tri:_porG([51.07,41.65,36.54,31.53,21.46,16.16]),
+   sbx:_porG([818.82,836.78,866.84,744.56,710.44,656.23]),trix:_porG([31.53,30.37,31.60,27.21,21.24,16.16]),
+   cd:{..._cdPor(_cd24b,1.02/1.025),20:526.09}},
+  {id:'2024b',de:2024,sube:0.5,idx:1.025,paga:'2025-08',norma:'Acuerdo del Consejo de Ministros de 1 de julio de 2025',
+   sb:_porG([1333.40,1152.97,1007.85,865.68,720.49,659.44]),tri:_porG([51.32,41.85,36.72,31.68,21.57,16.24]),
+   sbx:_porG([822.83,840.88,871.09,748.21,713.92,659.44]),trix:_porG([31.68,30.51,31.75,27.35,21.34,16.24]),cd:_cd24b},
+  {id:'2025',de:2025,sube:2.5,idx:1.025*1.025,paga:'2025-12',norma:'Real Decreto-ley 14/2025',
+   sb:_porG([1366.74,1181.79,1033.05,887.32,738.50,675.93]),tri:_porG([52.60,42.90,37.64,32.47,22.11,16.65]),
+   sbx:_porG([843.40,861.90,892.87,766.92,731.77,675.93]),trix:_porG([32.47,31.27,32.54,28.03,21.87,16.65]),cd:_cd25},
+  {id:'2026',de:2026,sube:1.5,idx:1.025*1.025*1.015,paga:'2026-02',norma:'Real Decreto-ley 14/2025',
+   sb:_porG([1387.24,1199.52,1048.55,900.63,749.58,686.07]),tri:_porG([53.39,43.54,38.20,32.96,22.44,16.90]),
+   sbx:_porG([856.05,874.83,906.26,778.42,742.75,686.07]),trix:_porG([32.96,31.74,33.03,28.45,22.20,16.90]),cd:_cd26},
+  {id:'2027',de:2027,sube:4.5,idx:1.025*1.025*1.015*1.045,paga:'2027-01',norma:'Real Decreto-ley 37/2026',
+   sb:_porG([1449.67,1253.50,1095.73,941.16,783.31,716.94]),tri:_porG([55.79,45.50,39.92,34.44,23.45,17.66]),
+   sbx:_porG([894.57,914.20,947.04,813.45,776.17,716.94]),trix:_porG([34.44,33.17,34.52,29.73,23.20,17.66]),
+   cd:{1:119.98,2:141.95,3:163.97,4:185.93,5:207.92,6:222.61,7:237.29,8:251.94,9:266.65,10:281.31,11:310.62,12:339.99,
+     13:369.34,14:398.74,15:428.02,16:457.43,17:486.71,18:516.08,19:545.43,20:574.76,21:618.75,22:666.43,23:714.24,
+     24:761.95,25:809.73,26:912.68,27:1040.27,28:1088.07,29:1135.80,30:1266.30}}];
+const RET_ULTIMA=2027, ANIO_CERO=2025;            // hasta dónde llegan las oficiales; el primer año con pestaña
+// Subidas aprobadas a medias, que todavía no tienen tabla: solo para ponerles nombre
+const RET_PENDIENTES=[{y:2027,sube:0.5,de:2026}];
+const retVer=id=>RET_VERS.find(v=>v.id===id)||null;
+
+// La tabla que rige el 1 de enero de un año. La de 2025 era la de 2024: la
+// subida de 2025 se aprobó en diciembre. De los años que no vienen en la app,
+// se escribe el % de subida y sale de la del año anterior, importe a importe.
+function retTabla(y){
+  y=Number(y); if(!(y>=ANIO_CERO))return null;
+  const v=retVer(y===2025?'2024':String(y)); if(v)return v;
+  const u=(cfg.tablasRet||{})[y]; if(!u||u.sube==null||!isFinite(Number(u.sube)))return null;
+  const a=retTabla(y-1); if(!a)return null;
+  const f=(1+Number(u.sube)/100)*(Number(u.fin)||1), por=o=>{ const r={}; Object.keys(o).forEach(k=>{r[k]=_r2(o[k]*f);}); return r; };
+  return {id:String(y),de:y,sube:Number(u.sube),idx:a.idx*f,paga:y+'-01',norma:'',mia:true,
+    sb:por(a.sb),tri:por(a.tri),sbx:por(a.sbx),trix:por(a.trix),cd:por(a.cd)};
+}
+// Haberes reguladores para calcular la pensión de Clases Pasivas, €/año
+const CP_HABERES={
+  2025:_porG([51311.65,40383.55,35362.35,31015.26,24538.21,20920.79]),
+  2026:_porG([52697.06,41473.91,36317.13,31852.67,25200.74,21485.65]),   // RD 241/2026, anexo III
+  2027:_porG([54541.46,42925.50,37588.23,32967.51,26082.77,22237.65])};  // RD-ley 46/2026, anexo III
+const CP_TOPES={2026:{mes:3359.60,anio:47034.40},2027:{mes:3481.00,anio:48734.00}};
+function revalSabida(y,cual){ const c=pensionCfg(); return !!(CP_REVAL[y]!=null||(c.reval&&c.reval[y]&&c.reval[y][cual]!=null)); }
+function cpHaberes(y){
+  y=Number(y); if(CP_HABERES[y])return CP_HABERES[y];
+  if(y<2025)return CP_HABERES[2025];
+  const a=cpHaberes(y-1), r=1+pensionReval(y,'cp'), o={}; Object.keys(a).forEach(g=>{o[g]=_r2(a[g]*r);}); return o;
+}
+function cpTope(y){
+  y=Number(y); if(CP_TOPES[y])return CP_TOPES[y]; if(y<2026)return CP_TOPES[2026];
+  const a=cpTope(y-1), r=1+pensionReval(y,'cp'); return {mes:_r2(a.mes*r),anio:_r2(a.anio*r)};
+}
+// Las tablas con las que calcula toda la app son las del año en curso. Si las
+// de este año no se saben todavía, las últimas que haya.
+let RET_ANIO=2026;
+function ponTablas(){
+  const hY=Number(todayISO().slice(0,4)); let y=Math.max(2026,hY);
+  while(y>2026&&!retTabla(y))y--;
+  const T=retTabla(y); RET_ANIO=y;
+  Object.assign(RET_SB,T.sb); Object.assign(RET_TRI,T.tri); Object.assign(RET_SBX,T.sbx); Object.assign(RET_TRIX,T.trix); Object.assign(RET_CD,T.cd);
+  const h=Math.max(2026,hY);
+  Object.assign(CP_HABER_HOY,cpHaberes(h)); Object.assign(CP_TOPE,cpTope(h),{y:h});
+}
+
+// ─── Leer una nómina contra una tabla ───────────────────────────────
+function nomClase(n){
+  const s=fiscalNorm(n);
+  if(/sent(encia|\.)/.test(s))return 'sent';
+  if(/productividad|prod\./.test(s))return /a\s*cuenta/.test(s)?'cuenta':'prod';
+  if(/atraso|regulariz/.test(s))return 'atr';
+  if(/extra|liquidacion|\badic/.test(s))return 'extra';
+  if(/^(sueldo|salario)( base)?$/.test(s))return 'sb';
+  if(/^trienios?$/.test(s))return 'tri';
+  if(/destino/.test(s))return 'cd';
+  if(/especifico/.test(s))return 'ce';
+  return 'otro';
+}
+function nomSumas(L){
+  const S={sb:0,tri:0,cd:0,ce:0,extra:0,atr:0,sent:0,cuenta:0,prod:0,otros:{},dev:0,ded:0,irpf:0,muface:0,pasivos:0,pct:null};
+  L.forEach(x=>{ const nd=x.nd||{}; let suma=0;
+    (nd.devengos||[]).forEach(d=>{ const v=Number(d.amount)||0, k=nomClase(d.name); suma+=v;
+      if(k==='otro'){ const t=String(d.name||'Otro concepto').trim(); S.otros[t]=_r2((S.otros[t]||0)+v); } else S[k]=_r2(S[k]+v); });
+    const dev=Number(nd.total_dev)||suma, ded=Number(nd.total_ded)||0, ir=Number(nd.irpf_importe)||0;
+    S.dev=_r2(S.dev+dev); S.ded=_r2(S.ded+ded); S.irpf=_r2(S.irpf+ir);
+    if(Math.abs(dev-suma)>0.02)S.otros['Sin desglosar']=_r2((S.otros['Sin desglosar']||0)+dev-suma);
+    (nd.deducciones||[]).forEach(d=>{ const s=fiscalNorm(d.name); if(/muface|isfas|mugeju/.test(s))S.muface=_r2(S.muface+(Number(d.amount)||0)); else if(/pasivos/.test(s))S.pasivos=_r2(S.pasivos+(Number(d.amount)||0)); });
+    if(nd.irpf_pct!=null&&Number(nd.irpf_pct)>0&&(nd.devengos||[]).some(d=>nomClase(d.name)==='sb'))S.pct=Number(nd.irpf_pct);
+  });
+  return S;
+}
+// Cuántos trienios de cada grupo dan ese importe. Se prueba primero con los de
+// la nómina anterior, luego con uno más, y si no, se buscan.
+function triCuenta(imp,tri,ant,grupos){
+  if(!(imp>0))return {};
+  const val=o=>Object.keys(o).reduce((s,g)=>s+o[g]*(tri[g]||0),0), num=o=>Object.values(o).reduce((s,v)=>s+v,0);
+  const ok=o=>Math.abs(val(o)-imp)<=0.012+0.008*num(o);
+  if(ant){ if(ok(ant))return {...ant};
+    for(const g of grupos){ const o={...ant}; o[g]=(o[g]||0)+1; if(ok(o))return o; } }
+  let mejor=null;
+  const G=[...new Set(grupos)];
+  for(let i=0;i<G.length;i++)for(let j=i;j<G.length;j++)for(let a=0;a<=16;a++)for(let b=(i===j?0:1);b<=(i===j?0:16);b++){
+    if(a+b<1||a+b>16)continue; const o={}; if(a)o[G[i]]=a; if(b)o[G[j]]=b;
+    if(!ok(o))continue; const e=Math.abs(val(o)-imp)+0.001*num(o)+(i===j?0:0.004); if(!mejor||e<mejor.e)mejor={o,e}; }
+  return mejor?mejor.o:null;
+}
+// Grupo, nivel y tabla con que está pagada: sueldo y destino suben siempre lo
+// mismo, así que solo hay un grupo y un nivel que den la misma proporción.
+function nomLee(S,T,ant){
+  if(!(S.sb>0&&S.cd>0))return null;
+  let m=null;
+  RET_GRUPOS.forEach(g=>{ const r1=S.sb/T.sb[g]; if(r1<0.93||r1>1.12)return;
+    for(let n=1;n<=30;n++){ const r2=S.cd/T.cd[n]; if(Math.abs(r1-r2)>0.00015)continue;
+      const p=(ant&&ant.g===g?0:1)+(ant&&ant.n===n?0:1)+Math.abs(r1-1); if(!m||p<m.p)m={g,n,r:r1,p}; } });
+  if(!m)return null;
+  let ver=null, f=m.r, dif=0.00015;
+  RET_VERS.concat(retVer(T.id)?[]:[T]).forEach(v=>{ const k=v.idx/T.idx, d=Math.abs(k-m.r); if(d<dif){dif=d;ver=v.id;f=k;} });
+  if(!ver){ const pc=Math.round((m.r-1)*1000)/10; if(Math.abs(1+pc/100-m.r)<0.00015)f=1+pc/100; ver='x'+pc; }
+  const V=retVer(ver)||(ver===T.id?T:null), tri={};
+  RET_GRUPOS.forEach(g=>{tri[g]=V?V.tri[g]:_r2(T.tri[g]*f);});
+  const pc=pensionCfg(), cuenta=triCuenta(S.tri,tri,ant&&ant.tri,[m.g,pc.grupo,pc.grupoIni].filter(Boolean));
+  return {g:m.g,n:m.n,ver,f,ceB:_r2(S.ce/f),tri:cuenta,triImp:cuenta?null:_r2(S.tri/f)};
+}
+const _triDe=(e,o,g)=>e.tri?_r2(Object.keys(e.tri).reduce((s,k)=>s+e.tri[k]*(o[k]||0),0)):null;
+// Lo que vale un puesto en una tabla: el mes y la paga extra
+function retImportes(e,T,f,V){
+  f=f||1; const de=(k,g)=>V?V[k][g]:_r2(T[k][g]*f), ce=_r2((Number(e.ceB!=null?e.ceB:e.ce)||0)*f);
+  const sb=de('sb',e.g), sbx=de('sbx',e.g), cd=V?V.cd[e.n]:_r2(T.cd[e.n]*f);
+  const tabla=k=>{ const o={}; RET_GRUPOS.forEach(g=>{o[g]=de(k,g);}); return o; };
+  let tri=_triDe(e,tabla('tri')), trix=_triDe(e,tabla('trix'));
+  if(tri==null){ tri=_r2((Number(e.triImp)||0)*f); trix=_r2(tri*T.trix[e.g]/T.tri[e.g]); }
+  return {sb,tri,cd,ce,sbx,trix,mes:_r2(sb+tri+cd+ce),extra:_r2(sbx+trix+cd+ce)};
+}
+// Todas las nóminas, mes a mes, ya leídas
+function nomEstados(){
+  const M={}; NOMINAS_TODAS().forEach(x=>{ if(x.ym>=ANIO_CERO+'-01')(M[x.ym]=M[x.ym]||[]).push(x); });
+  let ant=null;
+  return Object.keys(M).sort().map(ym=>{
+    const y=Number(ym.slice(0,4)), T=retTabla(y), S=nomSumas(M[ym]), e=T?nomLee(S,T,ant):null; if(e)ant=e;
+    return {ym,y,m:Number(ym.slice(5,7)),S,e};
+  });
+}
+// El día en que empezó a contar el grupo nuevo. La cuota de MUFACE de la paga
+// extra va por días: si en junio pagas la del mes y un trozo más, ese trozo
+// dice cuántos días del semestre llevabas en el grupo nuevo.
+function nomFechaGrupo(E){
+  E=E||nomEstados();
+  for(let i=1;i<E.length;i++){
+    if(!E[i].e)continue; const a=E.slice(0,i).reverse().find(x=>x.e); if(!a||a.e.g===E[i].e.g)continue;
+    const X=E.find(x=>x.ym>=E[i].ym&&(x.m===6||x.m===12)); if(!X)return {ym:E[i].ym,fecha:null,g:E[i].e.g};
+    const nor=E.find(x=>x.ym>X.ym&&x.e&&x.e.g===E[i].e.g&&x.S.muface>0)||E.find(x=>x.ym>E[i].ym&&x.ym<X.ym&&x.e&&x.S.muface>0);
+    let fecha=null;
+    if(nor&&X.S.muface>0){
+      const fin=X.m===6?X.y+'-05-31':X.y+'-11-30', ini=X.m===6?(X.y-1)+'-12-01':X.y+'-06-01', tot=isoDias(ini,fin)+1;
+      const p1=X.S.muface/nor.S.muface-1, p2=nor.S.pasivos>0?X.S.pasivos/nor.S.pasivos-1:p1, d=Math.round(p1*tot);
+      if(Math.abs(p1-p2)<0.004&&d>0&&d<tot){ const u=new Date(Date.parse(fin+'T00:00:00Z')-(d-1)*864e5); fecha=u.toISOString().slice(0,10); }
+    }
+    return {ym:E[i].ym,fecha,g:E[i].e.g};
+  }
+  return null;
+}
+
+// ─── La previsión del 1 de enero ────────────────────────────────────
+// La tabla oficial de tu grupo, tu nivel y tus trienios, más la productividad
+// fija del mes y los dos pagos semestrales al mínimo. El remanente no entra: es
+// del todo variable, y cuando llega sale como motivo.
+// El mínimo semestral es lo menos que has cobrado en un semestre, o el que tú
+// escribas. Los pagos sueltos muy por debajo de los demás no son semestrales.
+function prodSemMin(hasta){
+  let L=[]; prodPagosPorAnio().forEach(P=>{ const C=prodClasifAnio(P); C.pagos.forEach(x=>{ if(x.tipo==='obj'&&x.importe>0)L.push(x); }); });
+  const top=L.reduce((s,x)=>Math.max(s,x.importe),0); L=L.filter(x=>x.importe>=top*0.5);
+  const antes=hasta?L.filter(x=>x.ym<hasta):L, U=antes.length?antes:L;
+  return U.length?U.reduce((s,x)=>Math.min(s,x.importe),Infinity):0;
+}
+function prodSemDe(hasta){ const c=puestosCfg(); return c.prodSemFijo!=null?(Number(c.prodSemFijo)||0):prodSemMin(hasta); }
+function anioPrevCalc(y,E){
+  const T=retTabla(y); if(!T)return null; E=E||nomEstados();
+  const a=[...E].reverse().find(x=>x.e&&x.y===y-1), b=E.find(x=>x.e&&x.y===y), q=a||b, c=puestosCfg();
+  let p;
+  if(q){ const k=a?T.idx/retTabla(y-1).idx:1;
+    p={g:q.e.g,n:q.e.n,tri:q.e.tri?{...q.e.tri}:null,triImp:q.e.triImp!=null?_r2(q.e.triImp*k):null,ce:_r2(q.e.ceB*k),de:q.ym}; }
+  else { const o=(c.lista||[]).find(x=>x.propio)||(c.lista||[])[0]; if(!o)return null;
+    p={g:o.grupo,n:Number(o.nivel)||1,tri:c.triN?{...c.triN}:null,triImp:c.triN?null:Number(c.trienios)||0,ce:Number(o.ce)||0,de:''}; }
+  // el específico exacto, si ya hay una nómina de ese año cobrada con su tabla
+  const ex=E.find(x=>x.e&&x.y===y&&x.e.ver===T.id&&x.e.g===p.g&&x.e.n===p.n&&Math.abs(x.S.ce-p.ce)<=0.03); if(ex)p.ce=ex.S.ce;
+  const cu=[...E].reverse().find(x=>x.y<y&&x.S.cuenta>0)||E.find(x=>x.y===y&&x.S.cuenta>0);
+  p.prodMes=cu?cu.S.cuenta:Number(c.prodMes)||0;
+  p.prodSem=prodSemDe(y+'-01');
+  return p;
+}
+function anioPrev(y,E){ const A=(cfg.porAnios||{})[y]; return (A&&A.prev)||anioPrevCalc(y,E); }
+
+// ─── Previsto, cobrado y el motivo de cada diferencia ───────────────
+const _ORD=['','Primer','Segundo','Tercer','Cuarto','Quinto','Sexto','Séptimo','Octavo','Noveno','Décimo','Undécimo','Duodécimo'];
+const _MESL=['enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre'];
+const _nMes=ym=>_MESL[Number(String(ym).slice(5,7))-1];
+const _lista=L=>L.length<2?(L[0]||''):L.slice(0,-1).join(', ')+' y '+L[L.length-1];
+const _pct=v=>String(Math.round(v*100)/100).replace('.',',')+'\u00a0%';
+const _eur=v=>{ const p=(Math.round(Math.abs(Number(v)||0)*100)/100).toFixed(2).split('.'); return (v<0?'−':'')+p[0].replace(/\B(?=(\d{3})+(?!\d))/g,'.')+','+p[1]+'\u00a0€'; };
+function triTexto(tri){ if(!tri)return ''; const K=RET_GRUPOS.filter(g=>tri[g]).reverse(); return _lista(K.map(g=>tri[g]+' de '+g)); }
+function anioSueldo(y){
+  y=Number(y); const T=retTabla(y), E=nomEstados(), p=T&&anioPrev(y,E); if(!T||!p)return null;
+  const hY=Number(todayISO().slice(0,4)), estado=y<hY?'cerrado':(y===hY?'curso':'futuro');
+  const B=retImportes(p,T), pm=Number(p.prodMes)||0, min=Number(p.prodSem)||0;
+  const del={}; E.forEach(x=>{ if(x.y===y)del[x.m]=x; });
+  const ant=[...E].reverse().find(x=>x.e&&x.y===y-1);
+  const P=prodPagosPorAnio().find(z=>z.anio===String(y)), C=P?prodClasifAnio(P):{pagos:[],obj:0,rem:0,total:0};
+  const ult=Object.keys(del).reduce((s,m)=>Math.max(s,Number(m)),0);
+  let est={g:p.g,n:p.n,tri:p.tri,triImp:p.triImp,ceB:p.ce,ver:T.id,f:1}, verAnt=ant?ant.e.ver:null, cambioG=null;
+  const meses=[], cuotaMes=_r2((CP_COTIZ[p.g]||0)*0.0555/14); let cuota=null, pct=null;
+  for(let m=1;m<=12;m++){
+    const ym=y+'-'+String(m).padStart(2,'0'), x=del[m], esX=(m===6||m===12), esS=(m===4||m===10), mot={};
+    const add=(k,v)=>{ if(Math.abs(v)>0.0049)mot[k]=_r2((mot[k]||0)+v); };
+    const previsto=_r2(B.mes+pm+(esX?B.extra:0)+(esS?min:0));
+    const sube=e=>e.ver===T.id?'resto':(e.f<1?'tabla':'sube:'+e.ver);
+    // un puesto frente al del 1 de enero, valorado con la tabla de enero; lo que pase de ahí es subida
+    const fijo=(e,pag)=>{ const b=retImportes(e,T);
+      add('grupo',e.g!==p.g?b.sb-B.sb:0); add('nivel',e.n!==p.n?b.cd-B.cd:0);
+      const dc=b.ce-B.ce; add(e.g!==p.g?'grupo':(e.n!==p.n?'nivel':(Math.abs(dc)>0.03?'puesto':'resto')),dc);
+      add('trienio',b.tri-B.tri); add(sube(e),(pag.sb-b.sb)+(pag.cd-b.cd)+(pag.ce-b.ce)+(pag.tri-b.tri)); };
+    const extra=(e,pag,ex)=>{ const b=retImportes(e,T);
+      add('grupo',e.g!==p.g?b.sbx-B.sbx:0); add('nivel',e.n!==p.n?b.cd-B.cd:0);
+      const dc=b.ce-B.ce; add(e.g!==p.g?'grupo':(e.n!==p.n?'nivel':(Math.abs(dc)>0.03?'puesto':'resto')),dc);
+      add('trienio',b.trix-B.trix); add(sube(e),pag.extra-b.extra); if(ex!=null&&Math.abs(ex-pag.extra)>0.0049)return _r2(ex-pag.extra); return 0; };
+    const val=e=>retImportes(e,T,e.f,retVer(e.ver));
+    const pagada=RET_VERS.find(v=>v.paga===ym&&v.de>=y);   // una subida que ese mes se cobró con todos sus atrasos
+    let cob, real=!!x, neto=null, cuotas=null, irpf=null;
+    const ord=x&&(x.S.sb>0||x.S.cd>0);                    // hay nómina ordinaria, no solo una suelta
+    if(ord){
+      const S=x.S, e=x.e, nuevoG=!!(e&&e.g!==est.g); if(nuevoG)cambioG=m;
+      const cambia=!!(e&&e.ver!==(m===1||!meses.some(z=>z.ord)?(verAnt||est.ver):est.ver));
+      const u=e||est, V=val(u);
+      if(e)fijo(e,S);
+      else { fijo(est,V); add(pagada?'sube:'+pagada.id:'regul',(S.sb-V.sb)+(S.cd-V.cd)+(S.ce-V.ce)+(S.tri-V.tri)); }
+      // atrasos: del cambio de grupo, de la subida que se estrena o, si no, una regularización
+      if(S.atr)add(nuevoG?'grupo':(cambia&&(Math.abs(e.f-1)>0.0001||meses.some(z=>z.mot.tabla))?(e.f>1.0001?'sube:'+e.ver:(e.f<0.9999?'atr:'+((retVer(e.ver)||{}).de||y-1):'tabla')):(pagada&&!e?'sube:'+pagada.id:'regul')),S.atr);
+      if(esX){ const r=S.extra?extra(u,V,S.extra):-B.extra;
+        if(r)add(S.extra&&cambioG!=null&&m-cambioG<6?'grupo':(S.extra&&pagada?'sube:'+pagada.id:'extra'),r); }
+      else if(S.extra)add('extra',S.extra);
+      add('prodfija',S.cuenta-pm); add('sent',S.sent); Object.keys(S.otros).forEach(k=>add('otro:'+k,S.otros[k]));
+      if(e)est=e; cob=S.dev;
+      cuotas=_r2(S.ded-S.irpf); irpf=S.irpf; neto=_r2(S.dev-S.ded);
+      if(!esX&&S.muface+S.pasivos>0)cuota=_r2(S.muface+S.pasivos);
+      if(S.pct)pct=S.pct;
+    } else {
+      // sin nómina ordinaria: lo que tocaría tal como acabaste el último mes que se sabe
+      const V=val(est); fijo(est,V); if(esX)extra(est,V,null);
+      const s=x?x.S:null; cob=_r2(V.mes+pm+(esX?V.extra:0)+(s?s.dev:(esS?min:0)));
+      if(s){ add('sent',s.sent); add('regul',s.atr); add('extra',s.extra); Object.keys(s.otros).forEach(k=>add('otro:'+k,s.otros[k])); real=false; }
+    }
+    if(x||!esS){ const G=C.pagos.filter(z=>z.ym===ym), o=G.filter(z=>z.tipo==='obj').reduce((s,z)=>s+z.importe,0), r=G.filter(z=>z.tipo!=='obj').reduce((s,z)=>s+z.importe,0);
+      add('prodsem',o-(esS?min:0)); add('rem',r); }
+    const dif=_r2(cob-previsto-Object.values(mot).reduce((s,v)=>s+v,0)); add('resto',dif);
+    meses.push({m,ym,previsto,cob,real,ord,mot,neto,cuotas,irpf});
+  }
+  // lo que falta por saber de los descuentos: la cuota del mes, doble con la extra, y el último tipo de IRPF
+  const banco=ym=>_r2((typeof incomeLog!=='undefined'?incomeLog:[]).filter(e=>e.cat==='nomina'&&String(e.date||'').slice(0,7)===ym&&!(e.nd&&e.nd.devengos&&e.nd.devengos.length)).reduce((s,e)=>s+(Number(e.amt)||0),0));
+  const q=cuota!=null?cuota:cuotaMes, fijoAnio=_r2((B.mes+pm)*12+B.extra*2), tipo=pct!=null?pct:tipoRetencion(fijoAnio,q*14,y);
+  meses.forEach(z=>{ if(z.ord)return;
+    z.cuotas=_r2(q*(z.m===6||z.m===12?2:1)); const b=z.ym<=todayISO().slice(0,7)?banco(z.ym):0;
+    const nt=_r2(z.cob-z.cuotas-z.cob*tipo/100);
+    if(b>0&&Math.abs(b-nt)<z.cob*0.25){ z.neto=b; z.irpf=_r2(z.cob-z.cuotas-b); z.banco=true; } else { z.irpf=_r2(z.cob*tipo/100); z.neto=_r2(z.cob-z.cuotas-z.irpf); } });
+  const junta=L=>{ const M={}; L.forEach(z=>Object.keys(z.mot).forEach(k=>{ const o=M[k]=M[k]||{k,v:0,en:[]}; o.v=_r2(o.v+z.mot[k]); o.en.push({ym:z.ym,v:z.mot[k]}); }));
+    // los céntimos del redondeo, con la subida o el motivo más grande: no merecen un renglón
+    const R=M.resto; if(R&&Math.abs(R.v)<0.5){ const d=Object.values(M).filter(o=>o!==R).sort((a,b)=>(/^sube:/.test(b.k)?1:0)-(/^sube:/.test(a.k)?1:0)||Math.abs(b.v)-Math.abs(a.v))[0]; if(d){d.v=_r2(d.v+R.v); delete M.resto;} }
+    return Object.values(M).filter(o=>Math.abs(o.v)>0.0049).sort((a,b)=>(a.k==='resto')-(b.k==='resto')||Math.abs(b.v)-Math.abs(a.v)); };
+  const notas=((cfg.porAnios||{})[y]||{}).notas||{}, FG=nomFechaGrupo(E);
+  const poner=L=>L.map(o=>{ const t=anioMotivo(o,{y,est,p,C,FG,T}); return {k:o.k,v:o.v,t:t.t,nota:notas[o.k]||t.nota,mia:notas[o.k]||''}; });
+  const tot=(L,k)=>_r2(L.reduce((s,z)=>s+(z[k]||0),0)), hasta=meses.filter(z=>z.m<=ult), L12=meses;
+  const irreg=_r2(E.filter(x=>x.y===y).reduce((s,x)=>s+x.S.sent,0));
+  // un ingreso del mismo pagador que no está en ninguna nómina
+  const sin=[]; E.filter(x=>x.y===y).forEach(x=>{ const N=_r2(x.S.dev-x.S.ded), L=(typeof incomeLog!=='undefined'?incomeLog:[]).filter(e=>e.cat==='nomina'&&String(e.date||'').slice(0,7)===x.ym);
+    const s=_r2(L.reduce((t,e)=>t+(Number(e.amt)||0),0)-N); if(s<1)return; const e=L.find(z=>Math.abs((Number(z.amt)||0)-s)<0.02);
+    if(e){ const k='sin:'+e.date+':'+s; sin.push({k,date:e.date,v:s,nota:notas[k]||'',mia:notas[k]||''}); } });
+  const falta=meses.filter(z=>!z.ord&&(estado==='cerrado'||(estado==='curso'&&z.m<ult))).map(z=>z.ym);
+  const lin=[{t:'Sueldo base '+p.g,mes:B.sb,extra:B.sbx,anio:_r2(B.sb*12+B.sbx*2)},
+    {t:p.tri?('Trienios'+(Object.keys(p.tri).length?': '+triTexto(p.tri):'')):'Trienios',mes:B.tri,extra:B.trix,anio:_r2(B.tri*12+B.trix*2)},
+    {t:'Destino, nivel '+p.n,mes:B.cd,extra:B.cd,anio:_r2(B.cd*14)},{t:'Específico',mes:B.ce,extra:B.ce,anio:_r2(B.ce*14)}];
+  const tabla=_r2(lin.reduce((s,l)=>s+l.anio,0));
+  if(pm)lin.push({t:'Productividad fija',mes:pm,extra:null,anio:_r2(pm*12)});
+  if(min)lin.push({t:'Semestral, al mínimo',nota:'dos pagos de '+_eur(min),mes:null,extra:null,anio:_r2(min*2)});
+  const total=_r2(lin.reduce((s,l)=>s+l.anio,0)), I=iptAnio(y);
+  // la nómina de enero contra la tabla
+  const pr=E.find(x=>x.y===y&&x.e), prueba=pr?{ym:pr.ym,ok:pr.e.ver===T.id&&Math.abs(pr.S.sb-T.sb[pr.e.g])<0.006,ver:pr.e.ver}:(ult?{ym:y+'-'+String(ult).padStart(2,'0'),ok:null}:null);
+  const buena=E.find(x=>x.y===y&&x.e&&x.e.ver===T.id);
+  return {y,estado,ult,tabla:{total:tabla,sube:T.sube,de:T.de,norma:T.norma,mia:!!T.mia},
+    prev:{g:p.g,n:p.n,ce:p.ce,tri:p.tri,triN:p.tri?Object.values(p.tri).reduce((s,v)=>s+v,0):null,triImp:B.tri,prodMes:pm,prodSem:min,mano:!!p.mano,de:p.de||'',lineas:lin,total,mes:B.mes,extra:B.extra},
+    anio:{prev:tot(L12,'previsto'),cob:tot(L12,'cob'),motivos:poner(junta(L12)),cuotas:tot(L12,'cuotas'),irpf:tot(L12,'irpf'),neto:tot(L12,'neto')},
+    hasta:ult?{prev:tot(hasta,'previsto'),cob:tot(hasta,'cob'),motivos:poner(junta(hasta)),n:hasta.filter(z=>z.ord).length}:null,
+    nominas:meses.filter(z=>z.ord).length,falta,sin,irreg,tipo,ipt:I,prueba,aplicada:buena?buena.ym:null,cambioG:FG&&FG.ym.slice(0,4)===String(y)?FG:null,gFin:est.g,
+    renta:anioRenta(y,estado,{bruto:tot(L12,'cob'),cuotas:tot(L12,'cuotas'),irpf:tot(L12,'irpf'),irreg,ipt:I.total}),
+    prod:{anio:String(y),pagos:C.pagos.map(z=>({k:z.k,ym:z.ym,importe:z.importe,tipo:z.tipo,origen:z.origen}))}};
+}
+// El nombre y la explicación de cada motivo
+function anioMotivo(o,c){
+  const k=o.k, ms=[...new Set(o.en.filter(z=>Math.abs(z.v)>0.0049).map(z=>z.ym))], M=_lista(ms.map(_nMes)), d=ms.length?_nMes(ms[0]):'';
+  const pagos=t=>{ const N={}; c.C.pagos.forEach(z=>{ if((t==='obj')===(z.tipo==='obj'))N[z.ym]=_r2((N[z.ym]||0)+z.importe); }); return _lista(Object.keys(N).sort().map(ym=>_nMes(ym)+' '+_eur(N[ym]))); };
+  if(k==='grupo'){ const F=c.FG&&c.FG.fecha; return {t:'Paso a '+c.est.g,nota:'desde '+(F?'el '+Number(F.slice(8))+' de '+_nMes(F):d)}; }
+  if(k==='nivel')return {t:'Cambio de puesto, al nivel '+c.est.n,nota:'desde '+d};
+  if(k==='puesto')return {t:'Cambio del complemento específico',nota:'desde '+d};
+  if(k==='trienio'){ const n=c.est.tri?Object.values(c.est.tri).reduce((s,v)=>s+v,0):0, a=c.p.tri?Object.values(c.p.tri).reduce((s,v)=>s+v,0):0;
+    return {t:n-a===1&&_ORD[n]?_ORD[n]+' trienio':'Trienios nuevos',nota:'desde '+d}; }
+  if(k==='tabla')return {t:'La subida de '+c.y+', aún sin cobrar',nota:M+' con la tabla anterior'};
+  if(/^sube:/.test(k)){ const id=k.slice(5), v=retVer(id), pc=v?v.sube:Number(id.slice(1)), q=v?null:RET_PENDIENTES.find(z=>z.y===c.y&&Math.abs(z.sube-pc)<0.001);
+    return {t:'Subida del '+_pct(pc)+(v?' de '+v.de:(q?' de '+q.de:'')),nota:(ms.length>1?'cobrada desde '+d:'cobrada en '+d)+', con atrasos'}; }
+  if(/^atr:/.test(k)){ const v=RET_VERS.filter(z=>String(z.de)===k.slice(4)).pop(); return {t:'Atrasos de '+k.slice(4),nota:'cobrados en '+M+(v?', de la subida del '+_pct(v.sube):'')}; }
+  if(k==='sent')return {t:'Sentencia',nota:'cobrada en '+M+'; no se repite'};
+  if(k==='prodfija')return {t:'Productividad fija distinta',nota:M};
+  if(k==='prodsem')return {t:o.v>=0?'Semestral por encima del mínimo':'Semestral por debajo de lo previsto',nota:pagos('obj')||M};
+  if(k==='rem')return {t:'Remanente',nota:pagos('rem')};
+  if(k==='extra')return {t:'Paga extra distinta de la tabla',nota:M};
+  if(k==='regul')return {t:o.v<0?'Regularización':'Atrasos y regularizaciones',nota:M};
+  if(/^otro:/.test(k))return {t:k.slice(5),nota:M};
+  return {t:Math.abs(o.v)<1?'Redondeo':'Sin explicar',nota:M};
+}
+// Lo que retendría el pagador en enero, que solo cuenta el sueldo fijo
+// (escala de retenciones, mínimos y gastos del Reglamento del IRPF)
+const IRPF_RETENCION=[[0,0.19],[12450,0.24],[20200,0.30],[35200,0.37],[60000,0.45],[300000,0.47]];
+function tipoRetencion(R,cotiz,y){
+  if(!(R>0))return 0;
+  const c=pensionCfg(), disc=Number(c.discapacidad)||0, gd=(disc>=65||c.asistencia)?7750:(disc>=33?3500:0);
+  const rn=Math.max(0,R-cotiz-IRPF_GASTOS-gd), base=Math.max(0,rn-irpfRedTrabajo(rn)), min=IRPF_MIN_BASE+(IRPF_MIN_DISC[disc]||0);
+  return Math.round(Math.max(0,irpfEscalaCuota(base,IRPF_RETENCION)-irpfEscalaCuota(Math.min(min,base),IRPF_RETENCION))/R*10000)/100;
+}
+// La renta de ese año: la declarada, si ya está; la previsión completa, si el
+// año ha terminado; y del año en curso, solo la que sale del sueldo y la IPT.
+// Tus deducciones autonómicas: las que hayas puesto o, si no, las de tu última renta declarada
+function deducAutDe(y){
+  const fc=fiscalCfg(); if(fc.deducAuton!=null)return Number(fc.deducAuton)||0;
+  const a=Object.keys(fiscalDecls()).filter(z=>Number(z)<Number(y)).sort().pop(); return a?Number(fiscalDecl(a).deducAut)||0:0;
+}
+function anioRenta(y,estado,D){
+  const d=fiscalDecl(y); if(d&&d.resultado!=null)return {v:Number(d.resultado)||0,tipo:'declarada'};
+  if(estado==='cerrado'){ const R=fiscalRenta(y); if(R)return {v:_r2(R.resultado),tipo:'prevista'}; }
+  const c=pensionCfg(), fc=fiscalCfg(), disc=Number(c.discapacidad)||0, gd=(disc>=65||c.asistencia)?7750:(disc>=33?3500:0);
+  const edad=c.nacimientoFecha?y-Number(String(c.nacimientoFecha).slice(0,4)):40, ded=deducAutDe(y);
+  const F=irpfCalc(D.bruto-(fc.irregular?0.3*Math.min(D.irreg,300000):0)+D.ipt,edad,{ccaa:c.ccaa,discapacidad:disc,asistencia:c.asistencia,cotizaciones:D.cuotas,gastosExtra:gd,anio:y});
+  return {v:_r2(Math.max(0,F.cuota-ded)-D.irpf),tipo:'trabajo'};
+}
+
+// ─── La IPT de cada año ─────────────────────────────────────────────
+function iptAnio(y){
+  const c=pensionCfg(), pagas=Number(c.iptPagas)||14, de=z=>(typeof incomeLog!=='undefined'?incomeLog:[]).filter(x=>x.cat==='ipt'&&String(x.date||'').slice(0,4)===String(z)).map(x=>Number(x.amt)||0);
+  const moda=L=>{ if(!L.length)return null; const n={}; L.forEach(v=>{const k=_r2(v).toFixed(2);n[k]=(n[k]||0)+1;}); return Number(Object.keys(n).sort((a,b)=>n[b]-n[a]||b-a)[0]); };
+  const L=de(y), paga=moda(L), a=y>ANIO_CERO?iptAnio(y-1):null, ba=a&&(a.paga||a.tabla);
+  const tabla=ba&&revalSabida(y,'ipt')?_r2(ba*(1+pensionReval(y,'ipt'))):(paga||null);
+  const cob=_r2(L.reduce((s,v)=>s+v,0)), hY=Number(todayISO().slice(0,4)), una=paga||tabla||0, falta=Math.max(0,pagas-L.length);
+  return {tabla,paga,pagas,n:L.length,cob,falta,previsto:_r2((tabla||0)*pagas),total:_r2(cob+falta*una),dif:_r2(cob+falta*una-(tabla||0)*pagas),
+    reval:revalSabida(y,'ipt')?pensionReval(y,'ipt'):null,cerrado:y<hY};
+}
+
+// ─── La jubilación con las tablas de cada año ───────────────────────
+function conTablasDe(y,o,fn){
+  const c=pensionCfg(), g={iptMes:c.iptMes,grupo:c.grupo,fGrupo2:c.fGrupo2}, h={...CP_HABER_HOY};
+  try{ Object.assign(CP_HABER_HOY,cpHaberes(y)); if(o.ipt!=null)c.iptMes=o.ipt; if(o.grupo){c.grupo=o.grupo;c.fGrupo2='';} return fn(); }
+  finally{ Object.assign(CP_HABER_HOY,h); c.iptMes=g.iptMes; c.grupo=g.grupo; c.fGrupo2=g.fGrupo2; }
+}
+function anioPension(y){
+  y=Number(y); const c=pensionCfg(), F=jubFechas(); if(!F)return null;
+  const I=iptAnio(y), una=I.paga||I.tabla||0, vol=F.fVoluntaria>F.fCarencia?F.fVoluntaria:F.fCarencia;
+  const mini=e=>e?{f:e.fecha,edad:e.edad,anios:e.K.aniosTotal,cp:_r2(e.cpAnual),neto:_r2(e.netoAnual),bruto:_r2(e.totalAnual)}:null;
+  const foto=(z,o)=>conTablasDe(z,{ipt:una,...o},()=>{ const k=jubCalculo(y+'-12-31');
+    return {vol:mini(jubEscenario(vol,'')),forz:mini(jubEscenario(F.fForzosa,'')),max:mini(jubEscenario(F.fMax,'')),
+      fin:k?{anios:k.aniosCP,esc:k.C1,cp:_r2(k.anual),carencia:k.aniosCP>=15}:null,d2:k?k.hayDosCuerpos:false}; });
+  const X=foto(y,{}), H=cpHaberes(y), mot=[], G=nomFechaGrupo(), enY=c.fGrupo2&&c.fGrupo2.slice(0,4)===String(y);
+  let ini;
+  if(y>ANIO_CERO){ const a=((cfg.porAnios||{})[y-1]||{}).pens||anioPension(y-1);
+    ini={t:'Con las tablas de '+(y-1),cp:a.forz.cp};
+    const b=enY?foto(y,{grupo:c.grupoIni}):X, r=pensionReval(y,'cp');
+    // lo que sube por los haberes y, si algo más ha cambiado (tus datos), aparte
+    const solo=_r2(a.forz.cp*(cpHaberes(y)[c.grupo]/cpHaberes(y-1)[c.grupo]));
+    const porH=Math.abs(b.forz.cp-solo)<1?_r2(b.forz.cp-a.forz.cp):_r2(solo-a.forz.cp);
+    mot.push({t:'Subida del '+_pct(r*100),nota:'de los haberes reguladores'+(revalSabida(y,'cp')?'':', a falta de la oficial'),v:porH});
+    const res=_r2(b.forz.cp-a.forz.cp-porH); if(Math.abs(res)>=1)mot.push({t:'Cambios en tus datos de la pensión',nota:'',v:res});
+    if(enY)mot.push({t:'Paso a '+c.grupo,nota:'',v:_r2(X.forz.cp-b.forz.cp)});
+  } else if(enY){ const b=foto(y,{grupo:c.grupoIni}); ini={t:'El 1 de enero, como '+c.grupoIni,cp:b.forz.cp};
+    mot.push({t:'Paso a '+c.grupo,nota:'desde el '+Number(c.fGrupo2.slice(8))+' de '+_nMes(c.fGrupo2),v:_r2(X.forz.cp-b.forz.cp)}); }
+  else ini=null;
+  const hr={}; [c.grupo,c.grupoIni].forEach(g=>{ if(g)hr[g]=H[g]; });
+  return {y,hr,oficial:!!CP_HABERES[y],reval:pensionReval(y,'cp'),vol:X.vol,forz:X.forz,max:X.max,fin:X.fin,ini,motivos:mot,edadForzosa:c.edadForzosa,pagas:c.cpPagas||14};
+}
+
+// ─── El paso de año ─────────────────────────────────────────────────
+// Se mira al abrir. El 1 de enero: las tablas nuevas para toda la app, la IPT,
+// los trienios y los específicos de los puestos con su subida, la previsión del
+// año que empieza y la foto de la pensión del que termina. Lo guardado de un
+// año cerrado no se vuelve a tocar.
+function puestaAlDia(){
+  let n=0; const hY=Number(todayISO().slice(0,4));
+  ponTablas();
+  const E=nomEstados(); if(!E.length)return 0;
+  const c=puestosCfg(), pc=pensionCfg();
+  if(c.anio==null){c.anio=2026;n++;}
+  while(c.anio<hY&&retTabla(c.anio+1)){ const k=retTabla(c.anio+1).idx/retTabla(c.anio).idx;
+    c.lista.forEach(p=>{ if(Number(p.ce))p.ce=_r2(Number(p.ce)*k); }); c.trienios=_r2((Number(c.trienios)||0)*k); c.anio++; n++; }
+  // lo tuyo, de la última nómina cobrada con la tabla de este año
+  const u=[...E].reverse().find(x=>x.e), uy=[...E].reverse().find(x=>x.e&&x.y===c.anio&&x.e.f>=0.9999);
+  if(u&&u.e.tri&&JSON.stringify(c.triN)!==JSON.stringify(u.e.tri)){c.triN={...u.e.tri};n++;}
+  // valorado con esa tabla: si a mitad de año llega otra subida, tu puesto se sigue comparando con los demás en igualdad
+  if(uy){ const p=c.lista.find(x=>x.propio), V=retImportes(uy.e,retTabla(c.anio));
+    if(p&&p.grupo===uy.e.g&&Number(p.nivel)===uy.e.n&&Math.abs((Number(p.ce)||0)-V.ce)>0.004){p.ce=V.ce;n++;}
+    if(Math.abs((Number(c.trienios)||0)-V.tri)>0.004){c.trienios=V.tri;n++;} }
+  const cu=[...E].reverse().find(x=>x.S.cuenta>0); if(cu&&Math.abs((Number(c.prodMes)||0)-cu.S.cuenta)>0.004){c.prodMes=cu.S.cuenta;n++;}
+  const ps=_r2(prodSemDe()*2); if(Math.abs((Number(c.prodExtraAnio)||0)-ps)>0.004){c.prodExtraAnio=ps;n++;}   // para la app de siempre
+  // la IPT y el haber regulador
+  if(pc.iptAnio==null){pc.iptAnio=2026;n++;}
+  while(pc.iptAnio<hY&&Number(pc.iptMes)>0){ const t=iptAnio(pc.iptAnio+1), v=t.paga||(revalSabida(pc.iptAnio+1,'ipt')?t.tabla:null); if(!v)break; pc.iptMes=v; pc.iptAnio++; n++; }
+  if(Math.abs((Number(pc.haberReg)||0)-(CP_HABER_HOY[pc.grupo]||0))>0.004){pc.haberReg=CP_HABER_HOY[pc.grupo];pc.haberRegAnio=CP_TOPE.y;n++;}
+  // una vez: el día del cambio de grupo que sale de tus nóminas
+  if(!pc.f2nom){ const G=nomFechaGrupo(E); if(G&&G.fecha&&G.g===pc.grupo&&pc.fGrupo2&&G.fecha!==pc.fGrupo2&&Math.abs(isoDias(G.fecha,pc.fGrupo2))<=120)pc.fGrupo2=G.fecha; pc.f2nom=true; n++; }
+  // los años
+  cfg.porAnios=cfg.porAnios||{};
+  const ys=[...new Set(E.map(x=>x.y).concat([hY]))].filter(y=>y>=ANIO_CERO&&y<=hY&&retTabla(y)).sort();
+  ys.forEach(y=>{ const A=cfg.porAnios[y]=cfg.porAnios[y]||{};
+    if(!A.prev||(y===hY&&!A.prev.mano)){ const p=anioPrevCalc(y,E); if(p&&JSON.stringify(p)!==JSON.stringify(A.prev||null)){A.prev=p;n++;} }
+    if(y<hY&&!A.pens){ const f=anioPension(y); if(f){A.pens=f;n++;} } });
+  return n;
+}
+// Qué pestañas hay: los años con nóminas, el que está en curso y, si ya se sabe su tabla, el que viene
+function aniosLista(){
+  const hY=Number(todayISO().slice(0,4)), E=nomEstados(), S=new Set(E.map(x=>x.y).filter(y=>y>=ANIO_CERO&&retTabla(y)));
+  Object.keys(cfg.porAnios||{}).forEach(y=>{ y=Number(y); if(y>=ANIO_CERO&&y<hY&&cfg.porAnios[y].prev&&retTabla(y))S.add(y); });   // aunque no hayas subido ninguna nómina de ese año
+  if(retTabla(hY))S.add(hY); if(retTabla(hY+1))S.add(hY+1);
+  const falta=!retTabla(hY)?hY:null, mes=Number(todayISO().slice(5,7));
+  return {hoy:hY,falta,sigue:!retTabla(hY+1)&&mes>=11?hY+1:null,anios:[...S].sort((a,b)=>b-a).map(y=>({y,estado:y<hY?'cerrado':(y===hY?'curso':'futuro')}))};
+}
+// Cómo acabó un año respecto a su tabla de enero (una subida extra aprobada a mitad de año cuenta para la siguiente)
+function retFin(y){ const u=[...nomEstados()].reverse().find(x=>x.e&&x.y===Number(y)); return u&&u.e.f>1.0001?u.e.f:1; }
+function setTablaAnio(y,sube,cp,ipt){
+  y=Number(y); const num=v=>{ const s=String(v==null?'':v).trim().replace(',','.'); return s===''||!isFinite(Number(s))?null:Number(s); };
+  const s=num(sube), a=num(cp), b=num(ipt), pc=pensionCfg();
+  if(s!=null){ cfg.tablasRet=cfg.tablasRet||{}; cfg.tablasRet[y]={sube:s,fin:retFin(y-1)}; }
+  if(a!=null||b!=null){ pc.reval[y]=pc.reval[y]||{}; if(a!=null)pc.reval[y].cp=a/100; if(b!=null)pc.reval[y].ipt=b/100; }
+  return s!=null||a!=null||b!=null;
+}
+function setAnioPrev(y,o){
+  y=Number(y); cfg.porAnios=cfg.porAnios||{}; const A=cfg.porAnios[y]=cfg.porAnios[y]||{}, p={...(A.prev||anioPrevCalc(y)||{})};
+  if(o.auto){ if(y>=Number(todayISO().slice(0,4)))delete puestosCfg().prodSemFijo; delete A.prev; const q=anioPrevCalc(y); if(q)A.prev=q; return true; }
+  if(o.g)p.g=o.g; if(o.n)p.n=Math.max(1,Math.min(30,Math.round(o.n))); ['ce','prodMes','prodSem'].forEach(k=>{ if(o[k]!=null&&isFinite(o[k]))p[k]=_r2(o[k]); });
+  if(o.tri){ p.tri={}; Object.keys(o.tri).forEach(g=>{ const v=Math.round(Number(o.tri[g])||0); if(v>0)p.tri[g]=v; }); p.triImp=null; }
+  p.mano=true; A.prev=p;
+  // el mínimo del semestre que escribes vale también para los años que vengan
+  if(o.prodSem!=null&&y>=Number(todayISO().slice(0,4)))puestosCfg().prodSemFijo=_r2(o.prodSem);
+  return true;
+}
+// Los pagos de productividad que la nómina no distingue y que nadie ha confirmado
+function prodSinClasificar(){ const o={n:0,anios:[]}; prodPagosPorAnio().filter(P=>Number(P.anio)>=ANIO_CERO).forEach(P=>{ const k=prodClasifAnio(P).pagos.filter(x=>x.origen==='propuesto').length; if(k){o.n+=k;o.anios.push(P.anio);} }); o.anios.sort(); return o; }
+function confirmaProd(y){ const P=prodPagosPorAnio().find(z=>z.anio===String(y)); if(!P)return false; const T={...prodTipos()}; prodClasifAnio(P).pagos.forEach(x=>{ if(x.origen==='propuesto')T[x.k]=x.tipo; }); puestosCfg().prodTipos=T; return true; }
+function setAnioNotas(y,N){
+  y=Number(y); cfg.porAnios=cfg.porAnios||{}; const A=cfg.porAnios[y]=cfg.porAnios[y]||{}; A.notas=A.notas||{};
+  Object.keys(N||{}).forEach(k=>{ const t=String(N[k]||'').trim().replace(/</g,'‹').replace(/>/g,'›').slice(0,300); if(t)A.notas[k]=t; else delete A.notas[k]; });
+  if(!Object.keys(A.notas).length)delete A.notas;
+  return true;
 }
 
 // ─── INIT ───────────────────────────────────────────────────────────

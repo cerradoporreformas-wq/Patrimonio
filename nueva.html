@@ -29,7 +29,7 @@ dialog.dlg-clave h3{margin:0 0 .4rem}
 dialog.dlg-clave input{width:100%}
 dialog.dlg-clave .estado{color:var(--granate);min-height:1.2em}
 :root{box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
-*,*::before,*::after{box-sizing:inherit}
+*,*::before,*::after{box-sizing:border-box}   /* v173 · con «inherit», dentro de los plegables no llegaba */
 html,body{margin:0;background:var(--papel);color:var(--tinta)}
 body{font:15px/1.5 -apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",system-ui,sans-serif;-webkit-text-size-adjust:100%}
 .num{font-family:ui-rounded,"SF Pro Rounded",-apple-system,system-ui,sans-serif;font-variant-numeric:tabular-nums}
@@ -122,6 +122,9 @@ nav.pestanas button.luego{opacity:.55}
 .fila .et small{display:block;font-size:12.5px;color:var(--pizarra);margin-top:1px}
 .fila b{font-size:16px;font-weight:600;text-align:right;white-space:nowrap}
 .fila.total b{font-size:18px}
+.nota-ed{padding:0 0 10px;border-bottom:1px solid var(--linea)}   /* v173 */
+.acciones.an{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0 10px}
+.nota-ed input{font:inherit;font-size:16px;width:100%;padding:7px 9px;border:1px solid var(--linea);border-radius:var(--r1);background:var(--superficie);color:var(--tinta)}
 .bloque.suave{background:var(--suave);border-color:transparent}
 .lista-simple{list-style:none;margin:8px 0;padding:0}
 .lista-simple li{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 12px;padding:8px 0;border-bottom:1px solid var(--linea);font-size:14px}
@@ -573,9 +576,7 @@ __LEG.P.accionesLista=function(){ return (cfg.stocks||[]).map(s=>({id:s.id,name:
     const propio=(c.lista||[]).find(x=>x.propio);
     const teor=propio?puestoBruto(propio).anual:null, iptAnio=(Number(pc.iptMes)||0)*(Number(pc.iptPagas)||14);
     const ult=A.find(x=>x.nominas>=12)||A[0];
-    const pr=prodAnioRef();
-    return {A,propio:propio?propio.nombre:null,teor,iptAnio,ult,
-      desfase:(pr&&Math.abs(pr.total-(Number(c.prodExtraAnio)||0))>1)?{anio:pr.anio,real:pr.total,tabla:Number(c.prodExtraAnio)||0,n:pr.pagos.length}:null};
+    return {A,propio:propio?propio.nombre:null,teor,iptAnio,ult};
   };
   P.nominas=function(){
     return NOMINAS_TODAS().map(x=>({ym:x.ym,liquido:Number(x.amt)||0,dev:Number(x.nd.total_dev)||0,ded:Number(x.nd.total_ded)||0,
@@ -583,18 +584,21 @@ __LEG.P.accionesLista=function(){ return (cfg.stocks||[]).map(s=>({id:s.id,name:
       deducciones:(x.nd.deducciones||[]).map(d=>({n:d.name,v:Number(d.amount)||0})),irpfPct:x.nd.irpf_pct}))
       .sort((a,b)=>b.ym.localeCompare(a.ym)||b.dev-a.dev);
   };
-  // Productividad (renderPuestosProd)
+  // v173 · Lo que no está asegurado: la productividad de la previsión (la fija y
+  // la semestral al mínimo). El remanente no entra en ninguna cuenta.
   P.prod=function(){
     const c=puestosCfg(), p=(c.lista||[]).find(x=>x.propio)||(c.lista||[])[0]; if(!p)return null;
-    const B=puestoBruto(p), objAnio=(Number(c.prodMes)||0)*12, remAnio=Number(c.prodExtraAnio)||0, totAnio=objAnio+remAnio;
-    const C=prodClasifAnio(prodAnioRef());
-    let objExtra=remAnio, remSolo=0;
-    if(C&&C.total>0){objExtra=remAnio*(C.obj/C.total);remSolo=remAnio*(C.rem/C.total);}
+    const B=puestoBruto(p), fija=(Number(c.prodMes)||0)*12, sem=prodSemDe(), C=prodClasifAnio(prodPagosPorAnio()[0]);
     const Y=perfilYo(p), Ysin=netoSinProd(p);
-    return {puesto:p.nombre,brutoAnual:B.anual,prodMes:Number(c.prodMes)||0,fija:objAnio,objetivos:objExtra,remanente:remSolo,total:totAnio,
-      netoMes:Y.netoMes,netoSin:Ysin.netoMes,caida:Y.netoMes-Ysin.netoMes,
-      clasif:C?{anio:C.anio,obj:C.obj,rem:C.rem,total:C.total,pagos:C.pagos.map(x=>({k:x.k,ym:x.ym,importe:x.importe,tipo:x.tipo,origen:x.origen}))}:null};
+    return {puesto:p.nombre,brutoAnual:B.anual,prodMes:Number(c.prodMes)||0,fija,prodSem:sem,semestral:sem*2,total:fija+sem*2,
+      netoMes:Y.netoMes,netoSin:Ysin.netoMes,caida:Y.netoMes-Ysin.netoMes,rem:C?{anio:C.anio,total:C.rem}:null};
   };
+  // v173 · una pestaña por año
+  P.prodSin=function(){ return prodSinClasificar(); };
+  P.anios=function(){ return aniosLista(); };
+  P.anioSueldo=function(y){ return anioSueldo(y); };
+  P.iptAnio=function(y){ return iptAnio(y); };
+  P.anioPension=function(y){ const g=((cfg.porAnios||{})[y]||{}).pens; return g&&y<Number(todayISO().slice(0,4))?g:anioPension(y); };   // la de un año cerrado, tal como se guardó
   // Comparativa de puestos (renderPuestos + renderPuestosTabla + _puestosExtra)
   // añadir y quitar puestos de la tabla (la app de siempre no tenía cómo)
   P.puestoAdd=function(){ const c=puestosCfg(), id='p'+Date.now().toString(36);
@@ -604,28 +608,29 @@ __LEG.P.accionesLista=function(){ return (cfg.stocks||[]).map(s=>({id:s.id,name:
     c.lista=c.lista.filter(p=>p.id!==id); save(); };
   P.puestos=function(){
     const c=puestosCfg(), pc=pensionCfg();
-    const A=c.lista.map(perfilCompanero), Y=c.lista.map(perfilYo);
+    const dA=deducAutDe(Number(todayISO().slice(0,4))), conDed=r=>{const d=Math.min(dA,r.irpf.cuota);return {...r,ded:d,neto:r.neto+d,netoMes:(r.neto+d)/12};};   // v173
+    const A=c.lista.map(perfilCompanero), Y=c.lista.map(p=>conDed(perfilYo(p)));
     const cur=Math.max(0,c.lista.findIndex(p=>p.propio));
     const valor=r=>c.verNeto?r.neto:r.brutoTotal;
     const mejor=Y.reduce((a,b)=>valor(b)>valor(a)?b:a);
     const a=A[cur], y=Y[cur];
     const soloIpt=puestoNeto(y.p,{disc:0,conIpt:true});
-    const porIpt=soloIpt.neto-a.neto, porFiscal=y.neto-soloIpt.neto;
+    const porIpt=soloIpt.neto-a.neto, porFiscal=y.neto-y.ded-soloIpt.neto;
     // lo retenido contra lo debido
     let ret=null; (function(){const nh=NOM_HIST();
       const con12=nh.filter(x=>x.nd&&x.nd.irpf_importe!=null).sort((u,v)=>String(v.ym||v.date).localeCompare(String(u.ym||u.date))).slice(0,12);
       if(con12.length<6)return; const r=con12.reduce((t,x)=>t+(Number(x.nd.irpf_importe)||0),0);
-      ret={n:con12.length,retenido:r,escala:r*12/con12.length,debido:y.irpf.cuota,falta:y.irpf.cuota-r*12/con12.length};})();
+      ret={n:con12.length,retenido:r,escala:r*12/con12.length,debido:y.irpf.cuota-y.ded,falta:y.irpf.cuota-y.ded-r*12/con12.length};})();
     const sent=c.lista.find(p=>p.sentencia), mio=c.lista[cur];
-    let niv=null; if(sent&&mio&&!mio.sentencia){const rs=perfilYo(sent),rm=Y[cur];
+    let niv=null; if(sent&&mio&&!mio.sentencia){const rs=conDed(perfilYo(sent)),rm=Y[cur];
       niv={nivel:sent.nivel,cdAntes:RET_CD[mio.nivel],cdDespues:RET_CD[sent.nivel],bruto:rs.brutoTotal-rm.brutoTotal,neto:rs.neto-rm.neto};}
     const fila=(r)=>({bruto:r.brutoTotal,brutoSueldo:r.B.anual,ipt:r.iptAnual,cotiz:r.C.total,gastos:r.irpf.gastos,gastosDisc:r.gastosDisc,
-      baseLiq:r.irpf.baseLiq,minimo:r.irpf.minEstatal,irpf:r.irpf.cuota,tipo:r.irpf.tipoMedio,marginal:r.irpf.marginal,neto:r.neto,netoMes:r.netoMes});
+      baseLiq:r.irpf.baseLiq,minimo:r.irpf.minEstatal,irpf:r.irpf.cuota,tipo:r.irpf.tipoMedio,marginal:r.irpf.marginal,ded:r.ded||0,neto:r.neto,netoMes:r.netoMes});
     return {verNeto:!!c.verNeto,cur,iptMes:pc.iptMes,iptPagas:pc.iptPagas||14,disc:pc.discapacidad||0,minDisc:IRPF_MIN_DISC[pc.discapacidad]||0,
       lista:c.lista.map((p,i)=>({id:p.id,nombre:p.nombre,grupo:p.grupo,nivel:p.nivel,ce:p.ce,real:!!p.real,sentencia:!!p.sentencia,propio:i===cur,
         comp:fila(A[i]),yo:fila(Y[i])})),
       mejor:{nombre:mejor.p.nombre,dif:valor(mejor)-valor(Y[cur])},porIpt,porFiscal,ret,niv,
-      comunes:{trienios:c.trienios,prodMes:c.prodMes,prodExtraAnio:c.prodExtraAnio,factorCE:c.factorCE},grupos:RET_GRUPOS};
+      comunes:{trienios:c.trienios,prodMes:c.prodMes,prodSem:prodSemDe()},anioTabla:RET_ANIO,grupos:RET_GRUPOS};
   };
 })(__LEG.P);
 
@@ -681,15 +686,15 @@ __LEG.P.accionesLista=function(){ return (cfg.stocks||[]).map(s=>({id:s.id,name:
     const eVol=jubEscenario(F.fVoluntaria>F.fCarencia?F.fVoluntaria:F.fCarencia,''), eFor=jubEscenario(F.fForzosa,''), eMax=jubEscenario(F.fMax,'');
     const hoyK=jubCalculo(hoy), I0=jubIPT(F.fForzosa), J=jubPlan();
     const S=ahorroRango(primerDiaHaceNMeses(12).slice(0,7),ultimoDiaMesAnterior().slice(0,7));
-    const reval=[]; let hab=CP_HABER_2026[c.grupo]||c.haberReg, ipt=c.iptMes;
-    for(let y=new Date().getFullYear();y<=Number(F.fMax.slice(0,4));y++){ if(y>2026){hab*=(1+pensionReval(y,'cp'));ipt*=(1+pensionReval(y,'ipt'));}
+    const reval=[]; let hab=CP_HABER_HOY[c.grupo]||c.haberReg, ipt=c.iptMes; const y0=new Date().getFullYear();   // v173 · las tablas ya son las de este año
+    for(let y=new Date().getFullYear();y<=Number(F.fMax.slice(0,4));y++){ if(y>y0){hab*=(1+pensionReval(y,'cp'));ipt*=(1+pensionReval(y,'ipt'));}
       reval.push({y,cp:pensionReval(y,'cp'),ipt:pensionReval(y,'ipt'),propioCp:c.reval[y]&&c.reval[y].cp!=null?c.reval[y].cp:null,propioIpt:c.reval[y]&&c.reval[y].ipt!=null?c.reval[y].ipt:null,hab,iptMes:ipt}); }
     const peor=T.filas[T.filas.length-1];
     return {cfg:{...c},F,escenario:J.escenario,
       hoy:{edad:Math.floor(jubMeses(c.nacimientoFecha,hoy)/12),anios:hoyK.aniosCP,meses:hoyK.aniosCPmeses,C1:hoyK.C1,mes:hoyK.anual/(c.cpPagas||14),carencia:hoyK.aniosCP>=15},
       vol:mini(eVol),forz:mini(eFor),max:mini(eMax),filas:T.filas.map(mini),
       ipt20:{base:I0.base,con:I0.conIncremento,inc:I0.incremento,f55:I0.f55,f67:I0.f67},
-      tope:{anual:CP_MAX_2026_ANIO,peor:peor?peor.totalAnual:0},
+      tope:{anual:CP_TOPE.anio,peor:peor?peor.totalAnual:0},
       // v171 · sin la renta: la pensión neta ya trae su IRPF descontado
       gastoMes:S&&S.n?(S.gasOrd-(function(){try{const d=primerDiaHaceNMeses(12).slice(0,7),h=ultimoDiaMesAnterior().slice(0,7);
         return fiscalPagos().filter(x=>{const m=String(x.date||'').slice(0,7);return m>=d&&m<=h;}).reduce((s,x)=>s+(Number(x.amt)||0),0);}catch(e){return 0;}})())/S.n:null,grupos:CP_GRUPOS,ccaas:Object.keys(IRPF_AUTON),reval};
@@ -1163,7 +1168,7 @@ function almacenRoto(){
 // ════════════════════════════════════════════════════════════════════
 // Las dos apps usan el mismo motor.js. Si falta, o si es de otra versión que
 // esta página (porque se ha subido uno y no el otro), se dice y no se arranca.
-const MOTOR_ESPERADO='v172';
+const MOTOR_ESPERADO='v173';
 function motorFallo(titulo,detalle){
   if(document.getElementById('motor-fallo'))return;
   const d=document.createElement('div');
@@ -1493,17 +1498,6 @@ function pendientes(db){
   const sinDueno=db.mov.filter(m=>m.tipo==='ingreso'&&m.cat==='dividendo'&&!m.stock&&
     !acc.some(a=>{const n=norm(a.nombre);return n.length>=4&&norm(m.desc).includes(n.split(' ')[0]);}));
   if(sinDueno.length)P.push({tipo:'dividendo',grave:false,texto:sinDueno.length+' dividendo(s) sin saber de qué acción son',accion:'Asígnalos en Movimientos',ir:'flujo',ancla:'fl-movs'});
-  // pagos de productividad que la nómina no distingue
-  const nd=db.mov.filter(m=>m.tipo==='ingreso'&&m.nd&&m.nd.devengos);
-  const vistos=new Set(); let sinDist=0;
-  nd.forEach(m=>{
-    const k=String(m.fecha).slice(0,7)+'|'+Math.round((m.nd.total_dev||0)*100);
-    if(vistos.has(k))return; vistos.add(k);
-    m.nd.devengos.forEach(d=>{ if(/^productividad$/i.test(String(d.name||'').trim()))sinDist++; });
-  });
-  if(sinDist)P.push({tipo:'nomina',grave:false,texto:sinDist+' pago(s) de productividad sin saber si son objetivos o remanente',accion:'Clasifícalos en Tu sueldo',ir:'sueldo'});
-  // tablas de retribuciones del año pasado
-  if(+hoy.slice(0,4)>2026)P.push({tipo:'tablas',grave:true,texto:'Las tablas de sueldos son de 2026',accion:'Cámbialas en Tu sueldo',ir:'sueldo',ancla:'su-tablas'});
   return P.sort((a,b)=>(b.grave?1:0)-(a.grave?1:0));
 }
 // Cuándo llegó el último dato de cada fuente
@@ -1560,7 +1554,7 @@ function nav(){
     '<button type="button" data-p="'+id+'" class="'+(hecha?'':'luego')+'"'+(id===actual?' aria-current="page"':'')+'>'+t+'</button>').join('');
   $('#nav').querySelectorAll('button').forEach(b=>b.onclick=()=>ir(b.dataset.p));
 }
-function ir(p){ actual=p; nav(); pintar(); window.scrollTo(0,0); }
+function ir(p){ actual=p; AN.y=null; AN.notas=AN.editar=false; nav(); pintar(); window.scrollTo(0,0); }   // v173 · siempre el año en curso
 const PINTORES={};   // id → [pintar, enlazar], los rellena cada pantalla
 function pintar(){
   const m=$('#main');
@@ -1637,6 +1631,13 @@ function hoy(){
     // v170
     if(RV&&RV.traspasos&&RV.traspasos.length)PE.push({tipo:'traspasos',grave:true,texto:RV.traspasos.length+(RV.traspasos.length===1?' traspaso entre tus cuentas contado':' traspasos entre tus cuentas contados')+' como ingreso o gasto',accion:'Quítalos en el Buzón',ir:'buzon',ancla:'bz-revision'});
     const CS=Q('cobsin',P=>P.cobradosSinCompensar())||[]; CS.forEach(x=>PE.push({tipo:'comp',grave:true,texto:x.name+' ('+eur(x.amt)+') ya te lo devolvieron, pero el pago y la devolución cuentan los dos',accion:'Compénsalos en Entra y sale',ir:'flujo',ancla:'fl-comp'}));
+    // v173 · la subida del año, si la app no la trae, y las nóminas que faltan para cerrar el anterior
+    const LA=esAGE()?anLista():{anios:[]};
+    if(LA.falta)PE.push({tipo:'tablas',grave:true,texto:'Falta la subida de '+LA.falta+': tu sueldo y tu pensión siguen con las tablas de '+(LA.falta-1),accion:'Escríbela en Tu sueldo',ir:'sueldo',ancla:'su-tabla'});
+    if(LA.anios.some(a=>a.y===LA.hoy-1)){ const AC=Q('anioS|'+(LA.hoy-1),P=>P.anioSueldo(LA.hoy-1)), F=AC?AC.falta:[];
+      if(F.length)PE.push({tipo:'nominas',grave:false,texto:'Para cerrar '+(LA.hoy-1)+(F.length===1?' falta la nómina de ':' faltan las nóminas de ')+enLista(F.map(m=>MESES[+m.slice(5,7)-1])),accion:(F.length===1?'Échala':'Échalas')+' al Buzón en PDF',ir:'buzon',ancla:'zona'}); }
+    const PS=esAGE()?Q('prodSin',P=>P.prodSin()):null;   // v173 · antes contaba también los que ya habías clasificado
+    if(PS&&PS.n)PE.push({tipo:'nomina',grave:false,texto:(PS.n===1?'Un pago de productividad':PS.n+' pagos de productividad')+' sin saber si '+(PS.n===1?'es':'son')+' del semestre o remanente',accion:'Míralo en Tu sueldo, en '+enLista(PS.anios),ir:'sueldo'});
     // v169 · las escalas del IRPF y los impuestos de la vivienda, cada año
     const TF=Q('tablasF',P=>P.tablasFiscales());
     if(TF&&TF.toca)PE.push({tipo:'tablasF',grave:true,texto:'Las tablas de impuestos de la app (escalas del IRPF, ITP y AJD) son de '+TF.anio+
@@ -2079,7 +2080,7 @@ function copiaPruebas(){
   const DINERO=new Set(['amount','amt','pat','ing','gas','aho','aamt','cash','fondos','acc','deuda','nomina','ipt','otros_ing','new_aports',
     'costs','shares','total','total_dev','total_ded','irpf_importe','parts','mktval','participaciones','costBasis','gainLoss','_patOrig',
     'bruto','ret','retExt','invested','dif','trabajo','cotiz','gastos','gastoDisc','capmob','ganancias','deducAut','retTrab','retCap',
-    'resultado','iptMes','trienios','prodMes','prodExtraAnio','valor','pendiente','parejaNeto','parejaAhorro','otrasCuotas','precio',
+    'resultado','iptMes','trienios','prodMes','prodSemFijo','prodExtraAnio','valor','pendiente','parejaNeto','parejaAhorro','otrasCuotas','precio',
     'contado','projAporteManual','perdidaAplazada','perdidaIntegrada','saldo','importe','liquido','neto','coste','cost','fee','comision']);
   const TEXTO=new Set(['desc','name','nombre','concepto','nota','note','setup','m','label','stockName']);
   const NO_TOCAR=new Set(['navHistory','fundSeries','stockDaily','customCats','escala','reval']);
@@ -2107,6 +2108,7 @@ function copiaPruebas(){
     c.titular={nombre:'NOMBRE',apellidos:'APELLIDOUNO APELLIDODOS',propios:(T.propios||[]).map(txt),pagadores:(T.pagadores||[]).map(txt),
       nominaIgnorar:[],traspasos:(T.traspasos||[]).map(txt)};
     (c.accounts||[]).forEach(a=>{ if(a.fin4)a.fin4='0000'; });
+    delete c.porAnios;   // v173 · lo guardado de cada año lleva tus explicaciones: se vuelve a calcular solo
     if(c.pension){ const p=c.pension;
       if(p.nacimientoFecha)p.nacimientoFecha=String(p.nacimientoFecha).slice(0,4)+'-01-01';
       ['fIngreso','fGrupo2'].forEach(x=>{ if(p[x])p[x]=String(p[x]).slice(0,7)+'-01'; }); }
@@ -2315,7 +2317,7 @@ function legLS(){
 // lee una vez al arrancar y se guarda aquí como texto.
 let MOTOR_SRC=null;
 async function cargarMotor(){
-  const r=await fetch('motor.js?v=v172',{cache:'no-cache'});
+  const r=await fetch('motor.js?v=v173',{cache:'no-cache'});
   if(!r.ok)throw new Error('motor.js: '+r.status);
   MOTOR_SRC=await r.text();
   const m=/const MOTOR_VERSION='([^']*)'/.exec(MOTOR_SRC.slice(0,4000));
@@ -3232,7 +3234,7 @@ function pInv(){
       if(!ej.length)ej.push([serie[0][0],fecha(f.serie[0][0])]);
       b+=linea([{p:serie,area:true,marcas}],{aria:'Valor de '+f.name,h:150,ejeX:ej})+'<p class="pie">Los círculos son tus aportaciones.</p>'; }
     b+=plegable('isin-'+f.id,'ISIN y valor liquidativo histórico',
-      '<div class="rango">'+campo('ISIN',inp('isin-'+f.id,f.isin,{ph:'ES0124037039'}))+'</div><div class="acciones"><button type="button" class="btn sec" data-isin="'+f.id+'">Guardar ISIN</button></div>'+
+      '<div class="rango">'+campo('ISIN',inp('isin-'+f.id,f.isin,{ph:'12 letras y cifras, en la ficha del fondo'}))+'</div><div class="acciones"><button type="button" class="btn sec" data-isin="'+f.id+'">Guardar ISIN</button></div>'+
       '<p class="pie">'+(f.navMeta?'Tienes el histórico del fondo: '+f.navMeta.n+' días desde el '+fecha(f.navMeta.desde)+(f.navMeta.dif!=null&&f.navMeta.dif>0.02?'. Ojo: parece de otra clase, se aparta un '+pct(f.navMeta.dif,1)+' de tus valoraciones':'')+'.':'Sin el histórico del fondo, la rentabilidad del fondo sale de tus propias valoraciones.')+
       ' Se descarga en Investing como «Datos históricos» de su ISIN.</p><div class="acciones"><label class="btn sec">'+(f.navMeta?'Cambiar':'Cargar')+' el histórico<input type="file" data-nav="'+f.id+'" accept=".csv,.json,text/csv,application/json" hidden></label>'+
       (f.navMeta?'<button type="button" class="btn peligro" data-navdel="'+f.id+'">Quitar el histórico</button>':'')+'</div>');
@@ -3336,13 +3338,163 @@ PINTORES.inv=[pInv,enlazarInv];
 // ════════════════════════════════════════════════════════════════════
 // TU SUELDO · nóminas, productividad, puestos
 // ════════════════════════════════════════════════════════════════════
-// Junta: «Lo que has ganado de verdad», las nóminas y su desglose, la
-// productividad y el remanente, «Comparativa de puestos», «Detalle», «Tu
-// puesto, euro a euro», lo retenido contra lo debido, el nivel 20 y las
-// tablas de puestos (antes en Puestos y en Datos entrada).
+// v173 · Una pestaña por año (lo previsto el 1 de enero, lo cobrado y por qué
+// no coinciden) con sus nóminas. Y en la del año en curso, además, la
+// productividad, la comparativa de puestos, «Tu puesto, euro a euro», lo
+// retenido contra lo debido, el nivel 20 y las tablas de puestos.
 const SU={nom:null,per:'mes',editar:null};
-function pSueldo(){
-  const B=Q('bruto',P=>P.bruto()), PR=Q('prod',P=>P.prod()), PU=Q('puestos',P=>P.puestos());
+// ════════════════════════════════════════════════════════════════════
+// v173 · UNA PESTAÑA POR AÑO, en Tu sueldo y en Futuro
+// ════════════════════════════════════════════════════════════════════
+// La del año en curso es la que se abre siempre. Las de los años cerrados
+// guardan lo que se preveía el 1 de enero con las tablas de tu grupo, lo que
+// cobraste y el motivo de cada diferencia. Todo lo calcula el motor
+// (anioSueldo, iptAnio y anioPension) con las nóminas y las tablas oficiales.
+const AN={y:null,rep:null,notas:false,editar:false};
+function anRep(){ if(AN.rep==null){ let r=null; try{r=ALM.getItem('dlv_rep');}catch(e){} AN.rep=r==='12'?12:1; } return AN.rep; }
+const anE=(v,s)=>{ const x=Math.round((Number(v)||0)/anRep()*100)/100; return s?eurS(x,2):eur(x); };
+const pcT=v=>String(Math.round(v*100)/100).replace('.',',');
+const enLista=L=>L.length<2?(L[0]||''):L.slice(0,-1).join(', ')+' y '+L[L.length-1];
+const NUMS=['cero','un','dos','tres','cuatro','cinco','seis','siete','ocho','nueve','diez','once','doce'];
+// Si la app se queda abierta y cambia el año, al volver a ella se carga otra vez: tablas, pestañas y previsión salen del año nuevo
+const AN_ABIERTA=HOY().slice(0,4);
+document.addEventListener('visibilitychange',()=>{ if(document.visibilityState==='visible'&&HOY().slice(0,4)!==AN_ABIERTA)location.reload(); });
+function anLista(){ return Q('anios',P=>P.anios())||{hoy:+HOY().slice(0,4),anios:[]}; }
+const anEsHoy=(L,y)=>y===L.hoy||(!L.anios.some(a=>a.y===L.hoy)&&L.anios.length&&y===L.anios[0].y);   // sin tablas de este año, manda el último
+function anElegido(L){ const hay=y=>L.anios.some(a=>a.y===y); return AN.y!=null&&hay(AN.y)?AN.y:(hay(L.hoy)?L.hoy:(L.anios[0]||{}).y); }
+function anPestanas(L,y){
+  return chips('anio',L.anios.map(a=>[String(a.y),a.y+(a.estado==='curso'?', en curso':(a.estado==='futuro'?', previsto':''))]),String(y))+
+    chips('rep',[['1','Al año'],['12','En 12 pagas']],String(anRep()));
+}
+function cifraEur(v){ const [ent,dec]=eur(v).replace(/\s€$/,'').split(','); return '<div class="cifra num">'+ent+'<small>,'+dec+' €</small></div>'; }
+const puestoTxt=p=>p.g+', nivel '+p.n+(p.triN?', '+(NUMS[p.triN]||p.triN)+(p.triN===1?' trienio':' trienios'):'');
+function anFalta(A){
+  if(!A.falta.length)return '';
+  const M=enLista(A.falta.map(ym=>MESES[+ym.slice(5,7)-1]));
+  return A.falta.length===1?' Falta la nómina de '+M+': va prevista hasta que la subas.':' Faltan las nóminas de '+M+': van previstas hasta que las subas.';
+}
+function anMotivos(A,fin){
+  const L=A.anio.motivos;
+  let s='<div class="filas">'+fila('Previsto el 1 de enero',anE(A.anio.prev),esc(puestoTxt(A.prev))+'; con la productividad fija y la semestral al mínimo');
+  s+=L.map((m,i)=>fila(esc(m.t),anE(m.v,true),esc(m.nota||''))+(AN.notas?'<div class="nota-ed">'+inp('an-n'+i,m.mia,{ph:'Tu explicación, si quieres cambiarla',attr:' maxlength="300" data-k="'+esc(m.k)+'" aria-label="Tu explicación de '+esc(m.t)+'"'})+'</div>':'')).join('');
+  s+=fila(fin,anE(A.anio.cob),'','total')+'</div>';
+  s+=A.sin.map((x,i)=>'<div class="filas">'+fila('Aparte, sin nómina',eur(x.v),esc(x.mia||('lo ingresó tu pagador el '+fecha(x.date)+' y no sale en ninguna nómina')))+
+    (AN.notas?'<div class="nota-ed">'+inp('an-s'+i,x.mia,{ph:'Qué fue ese ingreso',attr:' maxlength="300" data-k="'+esc(x.k)+'" aria-label="Qué fue ese ingreso"'})+'</div>':'')+'</div>').join('');
+  if(L.length||A.sin.length)s+='<div class="acciones an">'+(AN.notas?'<button type="button" class="btn" id="an-notas-ok">Guardar las explicaciones</button><button type="button" class="btn sec" id="an-notas">Dejarlo</button>'
+    :'<button type="button" class="btn sec" id="an-notas">Escribir mis explicaciones</button>')+'</div>';
+  return s;
+}
+function anLimpio(A){
+  const y=A.y, X=A.anio, hecho=A.estado==='cerrado', entra=X.neto+A.ipt.total, R=A.renta, nuevo=!A.nominas, suma=r=>Object.assign(r,{attr:' class="suma"'});
+  const f=[];
+  if(nuevo){ f.push(['Según la tabla',anE(A.tabla.total)]); if(A.prev.total-A.tabla.total>0.004)f.push(['Productividad<small>la fija y la semestral al mínimo; el remanente no se cuenta</small>',anE(A.prev.total-A.tabla.total,true)]); }
+  else f.push(['Nómina bruta'+(hecho?'':'<small>lo cobrado y lo que falta, como está previsto</small>'),anE(X.cob)]);
+  f.push(['MUFACE y derechos pasivos',anE(-X.cuotas,true)],['IRPF retenido'+(hecho?'':'<small>'+(nuevo?'al '+pcT(A.tipo)+' %, lo que saldría en enero':'lo que falta, al '+pcT(A.tipo)+' %')+'</small>'),anE(-X.irpf,true)],suma(['Nómina neta',anE(X.neto)]));
+  if(A.ipt.total>0)f.push(['IPT<small>'+A.ipt.pagas+' pagas de '+eur(A.ipt.paga||A.ipt.tabla)+(hecho&&A.ipt.falta?'; '+(A.ipt.falta===1?'una va prevista':A.ipt.falta+' van previstas'):'')+'</small>',anE(A.ipt.total,true)],suma([hecho?'Te entró en la cuenta':'Te entraría en la cuenta',anE(entra)]));
+  const paga=R.v>=0, sub=R.tipo==='declarada'?(paga?'pagada en '+(y+1):'devuelta en '+(y+1)):(R.tipo==='prevista'?'prevista, con todo; se hace en '+(y+1):'solo la del sueldo y la IPT; con tus inversiones, en Impuestos');
+  f.push([(hecho?'Renta de '+y:(paga?'Para la renta':'Te devolvería la renta'))+'<small>'+sub+'</small>',anE(-R.v,true)],suma([hecho?'Te quedó':'Te quedaría',anE(entra-R.v)]));
+  return tabla(null,f);
+}
+function anPrevision(A){
+  const p=A.prev, T=A.tabla, d=v=>v==null?'':eur(v).replace(/\s€$/,'');
+  const f=p.lineas.map(l=>[esc(l.t)+(l.nota?'<small>'+esc(l.nota)+'</small>':''),d(l.mes),d(l.extra),d(l.anio)]);
+  f.push(Object.assign(['Total','','',d(p.total)],{attr:' class="suma"'}));
+  let s=tabla(['Euros brutos','Mes','Paga extra','Año'],f);
+  s+='<p class="pie">'+(T.mia?'Tabla de '+A.y+' calculada con la subida del '+pcT(T.sube)+' % que escribiste.'
+      :(T.de<A.y?'El 1 de enero de '+A.y+' seguía en vigor la tabla de '+T.de+': la subida de '+A.y+' se aprobó en diciembre y sale en los motivos.'
+      :'Tabla oficial de '+T.de+', con la subida del '+pcT(T.sube)+' %: '+esc(T.norma)+'.'))+
+    (A.aplicada?' Comprobada con tu nómina de '+MESES[+A.aplicada.slice(5,7)-1]+': el sueldo, los trienios y el destino cuadran al céntimo.'
+      :(A.prueba&&A.prueba.ok===false&&A.estado==='curso'?' Tu nómina de '+MESES[+A.prueba.ym.slice(5,7)-1]+' todavía no viene con esta tabla.':(A.prueba&&A.prueba.ok===null?' No he podido leer tu grupo y tu nivel en las nóminas de este año.':'')))+
+    (p.mano?' Has cambiado esta previsión a mano.':'')+'</p>';
+  if(!AN.editar)return s+'<div class="acciones an"><button type="button" class="btn sec" id="an-editar">Cambiar esta previsión</button></div>';
+  const G=['A1','A2','B','C1','C2','E'], tg=Object.keys(p.tri||{}); if(!tg.includes(p.g))tg.push(p.g);
+  const n=v=>String(v==null?'':v).replace('.',',');
+  return s+'<div class="rango">'+campo('Grupo',sel('an-g',G,p.g))+campo('Nivel',inp('an-n',p.n,{t:'number'}))+campo('Específico al mes, €',inp('an-ce',n(p.ce),{attr:' inputmode="decimal"'}))+
+    tg.map(g=>campo('Trienios de '+g,inp('an-t-'+g,(p.tri||{})[g]||0,{t:'number'}))).join('')+
+    campo('Productividad fija al mes, €',inp('an-pm',n(p.prodMes),{attr:' inputmode="decimal"'}))+
+    campo('Semestral, mínimo de cada pago, €',inp('an-ps',n(p.prodSem),{attr:' inputmode="decimal"'}))+'</div>'+
+    '<p class="pie">El mínimo semestral sale de lo menos que has cobrado en un semestre. Si escribes otro, vale también para los años que vengan.</p>'+
+    '<div class="acciones an"><button type="button" class="btn" id="an-guardar">Guardar la previsión</button><button type="button" class="btn sec" id="an-editar">Dejarlo</button>'+
+    (p.mano?'<button type="button" class="btn sec" id="an-auto">Volver a la automática</button>':'')+'</div>';
+}
+function anProductividad(A){
+  const C=A.prod; if(!C.pagos.length)return '';
+  return plegable('su-prod-'+A.y,'Pagos de productividad de '+A.y,'<p class="pie">Los que la nómina no distingue llevan «propuesta»: toca para cambiar entre semestral y remanente.</p>'+
+    '<ul class="lista-simple">'+C.pagos.map(x=>'<li><span>'+mesCorto(x.ym)+(x.origen==='nomina'?'':' <small>propuesta</small>')+'</span><b class="num">'+eur(x.importe)+'</b>'+
+      '<button type="button" class="enlace" data-prod="'+esc(x.k)+'">'+(x.tipo==='obj'?'semestral':'remanente')+'</button></li>').join('')+'</ul>'+
+    (C.pagos.some(x=>x.origen==='propuesto')?'<div class="acciones an"><button type="button" class="btn sec" id="an-prodok">Están bien así</button></div>':''));
+}
+function anSueldo(A){
+  const y=A.y, R=anRep(), X=A.anio, H=A.hasta, d=X.cob-X.prev, mas=v=>'<span class="num">'+anE(Math.abs(v))+'</span> '+(v>=0?'más':'menos');
+  let s='';
+  if(A.estado==='cerrado'){
+    s+='<p class="tienes">En '+y+' cobraste</p>'+cifraEur(X.cob/R)+'<div class="linea-res">brutos en nómina'+(R===12?', repartidos en 12 pagas':'')+
+      (Math.abs(d)<0.005?': justo lo previsto el 1 de enero.':', '+mas(d)+' de lo previsto el 1 de enero.')+anFalta(A)+'</div>';
+    s+='<h2>Por qué no coincide con lo previsto</h2>'+anMotivos(A,'Cobrado');
+    s+=plegable('an-prev-'+y,'La previsión del 1 de enero de '+y,anPrevision(A))+plegable('an-limpio-'+y,'Lo que te quedó limpio',anLimpio(A));
+  } else if(H&&A.nominas){
+    const dh=H.cob-H.prev, hastaMes=MESES[A.ult-1];
+    if(R===12)s+='<p class="tienes">En '+y+' saldrás a</p>'+cifraEur(X.cob/12)+'<div class="linea-res">brutos al mes en 12 pagas, si lo que falta viene como está previsto.'+anFalta(A)+'</div>';
+    else s+='<p class="tienes">En '+y+' llevas cobrado</p>'+cifraEur(H.cob)+'<div class="linea-res">brutos en '+(A.nominas===1?'una nómina':A.nominas+' nóminas')+', hasta '+hastaMes+
+      (Math.abs(dh)<0.005?': justo lo previsto a estas alturas.':': '+mas(dh)+' de lo previsto a estas alturas.')+' Si lo que falta viene como está previsto, acabarás el año con <span class="num">'+eur(X.cob)+'</span>.'+anFalta(A)+'</div>';
+    if(X.motivos.length||A.sin.length)s+='<h2>Por qué no coincide con lo previsto</h2>'+anMotivos(A,'A fin de año');
+    s+='<h2>Lo que te quedaría</h2>'+anLimpio(A)+plegable('an-prev-'+y,'La previsión del 1 de enero de '+y,anPrevision(A));
+  } else {
+    s+='<p class="tienes">En '+y+' te '+(A.estado==='futuro'?'tocarán':'tocan')+', según lo previsto</p>'+cifraEur(X.prev/R)+'<div class="linea-res">brutos'+(R===12?' al mes en 12 pagas':'')+': '+esc(puestoTxt(A.prev))+' y la subida del '+pcT(A.tabla.sube)+' %. '+
+      (A.estado==='futuro'?'Empieza el 1 de enero.':'Todavía no hay ninguna nómina de este año: cuando subas la primera, saldrá aquí lo cobrado frente a lo previsto.')+'</div>';
+    s+='<h2>Lo que te quedaría</h2>'+anLimpio(A)+plegable('an-prev-'+y,'La previsión del 1 de enero de '+y,anPrevision(A));
+  }
+  return s+anProductividad(A);
+}
+// Las tablas de un año que la app no trae: se escribe el % y salen solas
+function anPideTabla(L){
+  const y=L.falta||L.sigue; if(!y)return '';
+  return '<h2 id="su-tabla">Las tablas de '+y+'</h2><div class="bloque'+(L.falta?'':' suave')+'"><p class="estado">'+(L.falta?'Sin la subida de '+y+', tu sueldo y tu pensión siguen con las tablas de '+(y-1)+'.':'Cuando se apruebe la subida de '+y+', escríbela aquí y tendrás la previsión del año.')+
+    ' La app calcula la tabla entera desde la de '+(y-1)+' y la comprueba con tu nómina de enero.</p><div class="rango">'+
+    campo('Subida del sueldo, %',inp('ta-sube','',{attr:' inputmode="decimal"',ph:'por ejemplo, 2'}))+campo('Subida de Clases Pasivas, %',inp('ta-cp','',{attr:' inputmode="decimal"'}))+
+    /*IPT*/(hayIPT()?campo('Subida de la IPT, %',inp('ta-ipt','',{attr:' inputmode="decimal"'})):'')+/*/IPT*/'</div><div class="acciones"><button type="button" class="btn" id="ta-ok" data-y="'+y+'">Poner las tablas de '+y+'</button></div></div>';
+}
+function anPension(L,y){
+  const A=Q('anioP|'+y,P=>P.anioPension(y)), I=Q('anioI|'+y,P=>P.iptAnio(y)), est=(L.anios.find(a=>a.y===y)||{}).estado, R=anRep(); let s='';
+  /*IPT*/if(I&&hayIPT()&&(I.tabla||I.paga)){
+    const una=eur(I.tabla||I.paga), sub=I.reval!=null&&y>2025?', con la subida del '+pcT(I.reval*100)+' %':'';
+    if(est==='cerrado')s+='<p class="tienes">De IPT, en '+y+' cobraste</p>'+cifraEur(I.total/R)+'<div class="linea-res">'+(R===12?'al mes en 12 pagas. ':'')+'La tabla daba '+una+' por '+I.pagas+' pagas'+sub+(Math.abs(I.dif)<0.02?', y cobraste lo mismo: sin diferencia.':': '+anE(Math.abs(I.dif))+' de diferencia, porque te pagaron '+eur(I.paga)+' cada vez.')+
+      (I.falta?(I.falta===1?' Falta una paga por apuntar: va prevista.':' Faltan '+I.falta+' pagas por apuntar: van previstas.'):'')+'</div>';
+    else if(I.n&&R===1)s+='<p class="tienes">De IPT, en '+y+' llevas cobrado</p>'+cifraEur(I.cob)+'<div class="linea-res">'+(I.n===1?'una paga':I.n+' pagas')+' de '+I.pagas+'. La tabla da '+una+' cada una'+sub+(Math.abs(I.dif)<0.02?', y es lo que te están pagando.':', y te están pagando '+eur(I.paga)+'.')+' A fin de año, <span class="num">'+eur(I.total)+'</span>.</div>';
+    else s+='<p class="tienes">De IPT, en '+y+' te '+(est==='futuro'?'tocarán':'tocan')+'</p>'+cifraEur(I.total/R)+'<div class="linea-res">'+(R===12?'al mes en 12 pagas. ':'')+'La tabla: '+una+' por '+I.pagas+' pagas'+sub+'.</div>';
+  }/*/IPT*/
+  if(!A)return s;
+  const f=(t,x)=>[t+'<small>'+x.edad+' años, '+x.anios+' de servicio</small>',anE(x.cp),anE(x.neto)];
+  s+='<h2>Tu jubilación con las tablas de '+y+'</h2><p class="pie">Haber regulador: '+Object.keys(A.hr).map(g=>g+', <span class="num">'+eur(A.hr[g])+'</span>').join('; ')+(A.oficial?'':' (a falta de los oficiales)')+'.</p>'+
+    tabla(['Te jubilas','Clases Pasivas',/*IPT*/hayIPT()?'Con la IPT, neto':/*/IPT*/'Neto'],[f('Voluntaria, '+A.vol.f.slice(0,4),A.vol),f('Forzosa, '+A.forz.f.slice(0,4),A.forz),f('Con prórroga, '+A.max.f.slice(0,4),A.max)]);
+  if(A.ini)s+='<h2>'+(A.ini.t.slice(0,3)==='El '?'Por qué cambió durante '+y:'Por qué ha cambiado desde '+(y-1))+'</h2><p class="pie">Clases Pasivas, en la forzosa.</p><div class="filas">'+fila(esc(A.ini.t),anE(A.ini.cp))+
+    A.motivos.map(m=>fila(esc(m.t),anE(m.v,true),esc(m.nota||''))).join('')+fila('Con las tablas de '+y,anE(A.forz.cp),'','total')+'</div>';
+  if(A.fin)s+='<h2>Lo que ya tienes ganado</h2><div class="filas">'+fila('A 31 de diciembre de '+y,anE(A.fin.cp),A.fin.anios+' años de servicio, escala '+pct(A.fin.esc,2)+(est==='cerrado'?'':', si sigues trabajando')+': lo que cobrarías a los '+A.edadForzosa+(est==='cerrado'?' si lo hubieras dejado ese día':' si lo dejaras ese día')+(A.fin.carencia?'':'. Todavía sin los 15 años que hacen falta'))+'</div>';
+  return s;
+}
+function enlazarAnios(){
+  document.querySelectorAll('[data-chip="anio"]').forEach(b=>b.onclick=()=>{AN.y=+b.dataset.v;AN.notas=false;AN.editar=false;pintar();});
+  document.querySelectorAll('[data-chip="rep"]').forEach(b=>b.onclick=()=>{AN.rep=b.dataset.v==='12'?12:1; try{ALM.setItem('dlv_rep',b.dataset.v);}catch(e){} pintar();});
+  const y=anElegido(anLista());
+  const no=$('#an-notas'); if(no)no.onclick=()=>{AN.notas=!AN.notas;pintar();};
+  const ok=$('#an-notas-ok'); if(ok)ok.onclick=()=>{ const o={}; document.querySelectorAll('.nota-ed input').forEach(e=>{o[e.dataset.k]=e.value;}); AN.notas=false;
+    cambiar('explicaciones de '+y+' guardadas',()=>{LEG.tmp=o;E('setAnioNotas('+y+',__LEG.tmp)');}); };
+  const ed=$('#an-editar'); if(ed)ed.onclick=()=>{AN.editar=!AN.editar;PLEG['an-prev-'+y]=true;pintar();};
+  const g=$('#an-guardar'); if(g)g.onclick=()=>{
+    const o={g:val('an-g'),n:numIn('an-n'),ce:numIn('an-ce'),prodMes:numIn('an-pm'),prodSem:numIn('an-ps'),tri:{}};
+    document.querySelectorAll('[id^="an-t-"]').forEach(e=>{o.tri[e.id.slice(5)]=Number(e.value)||0;});
+    const A=Q('anioS|'+y,P=>P.anioSueldo(y)); if(A&&Math.abs((o.prodSem||0)-A.prev.prodSem)<0.005)delete o.prodSem;
+    AN.editar=false; cambiar('previsión de '+y+' cambiada',()=>{LEG.tmp=o;E('setAnioPrev('+y+',__LEG.tmp)');}); };
+  const au=$('#an-auto'); if(au)au.onclick=()=>{AN.editar=false; cambiar('previsión de '+y+' en automático',()=>E('setAnioPrev('+y+',{auto:true})'));};
+  const pk=$('#an-prodok'); if(pk)pk.onclick=()=>cambiar('pagos de productividad de '+y+' confirmados',()=>E('confirmaProd('+y+')'));
+  const t=$('#ta-ok'); if(t)t.onclick=()=>{ const yy=+t.dataset.y, o=[val('ta-sube'),val('ta-cp'),val('ta-ipt')];
+    if(numIn('ta-sube')==null||!isFinite(numIn('ta-sube'))){aviso2('Escribe al menos la subida del sueldo.',false);return;}
+    AN.y=yy; cambiar('tablas de '+yy+' puestas',()=>E('setTablaAnio('+yy+','+o.map(jsq).join(',')+')')); };
+}
+
+// Sin tablas del Estado (otra administración, otra empresa) o sin nóminas: lo que has ganado cada año, y ya
+function sueldoSinTablas(){
+  const B=Q('bruto',P=>P.bruto());
   let s=titulo('Tu sueldo');
   // ── Lo que has ganado ──
   const ult=B&&B.A.length?B.A.find(x=>x.nominas>=12)||B.A[0]:null;
@@ -3356,10 +3508,13 @@ function pSueldo(){
     if(B.teor!=null){ const dif=ult.total-(B.teor/*IPT*/+B.iptAnio/*/IPT*/);
       s+='<p class="pie">Frente a lo que da tu puesto en un año normal'+/*IPT*/(hayIPT()?' con la IPT de hoy':'')+/*/IPT*/', en '+ult.anio+' cobraste <span class="num '+cls(dif)+'">'+eurS(dif,2)+'</span>: los atrasos no se repiten'+/*IPT*/(hayIPT()?' y la IPT se revaloriza cada año':'')+/*/IPT*/'. Para comparar puestos, la tabla de más abajo; para Hacienda, la cifra de arriba.</p>'; }
   }
+  return s+sueldoNominas(null);
+}
+function sueldoNominas(y){
   // ── Nóminas ──
-  const N=Q('nominas',P=>P.nominas())||[];
-  s+='<h2>Tus nóminas</h2>';
-  if(!N.length)s+=vacio('Todavía no hay nóminas con desglose. Échalas al Buzón en PDF.');
+  const N=(Q('nominas',P=>P.nominas())||[]).filter(n=>!y||n.ym.slice(0,4)===String(y));
+  let s='<h2>Tus nóminas'+(y?' de '+y:'')+'</h2>';
+  if(!N.length)s+=vacio(y?'Todavía no hay nóminas de '+y+' con desglose. Échalas al Buzón en PDF.':'Todavía no hay nóminas con desglose. Échalas al Buzón en PDF.');
   else{
     s+='<ul class="pos-lista">'+N.slice(0,SU.todas?200:14).map((n,i)=>{const k=n.ym+'|'+i, ab=SU.nom===k;
       let r='<li class="'+(ab?'abierto':'')+'"><button type="button" class="cab" data-nom="'+k+'" aria-expanded="'+ab+'"><span>'+mesCorto(n.ym)+
@@ -3369,21 +3524,17 @@ function pSueldo(){
       return r+'</li>';}).join('')+'</ul>';
     if(N.length>14&&!SU.todas)s+='<div class="acciones"><button type="button" class="btn sec" id="su-todas">Ver las '+N.length+'</button></div>';
   }
+  return s;
+}
+function sueldoPuestos(A){
+  const PR=Q('prod',P=>P.prod()), PU=Q('puestos',P=>P.puestos()); let s='';
   // ── Productividad ──
   if(PR&&PR.total>0&&esAGE()){
-    s+='<h2>Lo que no está asegurado</h2><p class="pie">Productividad y remanente van dentro de tu sueldo, pero no son derecho consolidado: se pueden dejar de pagar sin que cambie tu puesto.</p>';
-    s+='<div class="filas">'+fila('Productividad fija',eur(PR.fija),'<span class="num">'+eur(PR.prodMes)+'</span> a cuenta cada mes, '+pct(PR.fija/PR.brutoAnual,1)+' del bruto')+
-      fila('Por objetivos',eur(PR.objetivos),'pagos grandes, oscilan, '+pct(PR.objetivos/PR.brutoAnual,1)+' del bruto')+
-      fila('Remanente',eur(PR.remanente),'el reparto de lo que sobra: puede ser cero, '+pct(PR.remanente/PR.brutoAnual,1)+' del bruto')+
-      fila('Si dejaran de pagarlo todo','−'+eur(PR.caida)+'/mes','netos: el sueldo base, los trienios y los complementos no se tocan','total')+'</div>';
-    if(PR.clasif){ const C=PR.clasif;
-      s+='<p class="pie">Pagos de productividad de '+C.anio+'. Los que la nómina no distingue llevan «propuesta»: toca para cambiar entre objetivos y remanente.</p>'+
-        '<ul class="lista-simple">'+C.pagos.map(x=>'<li><span>'+mesCorto(x.ym)+(x.origen==='nomina'?'':' <small>propuesta</small>')+'</span><b class="num">'+eur(x.importe)+'</b>'+
-          '<button type="button" class="enlace" data-prod="'+esc(x.k)+'">'+(x.tipo==='obj'?'objetivos':'remanente')+'</button></li>').join('')+'</ul>'+
-'';
-    }
-    if(B&&B.desfase)s+='<div class="aviso mal">La tabla de puestos usa <span class="num">'+eur(B.desfase.tabla)+'</span> de productividad variable al año, pero en '+B.desfase.anio+' cobraste <span class="num">'+eur(B.desfase.real)+'</span>. '+
-      '<button type="button" class="enlace" id="su-prodreal">Usar lo cobrado</button></div>';
+    s+='<h2>Lo que no está asegurado</h2><p class="pie">La productividad va dentro de tu sueldo, pero no es derecho consolidado: se puede dejar de pagar sin que cambie tu puesto.</p>';
+    s+='<div class="filas">'+fila('Productividad fija',eur(PR.fija),'<span class="num">'+eur(PR.prodMes)+'</span> cada mes, '+pct(PR.fija/PR.brutoAnual,1)+' del bruto')+
+      (PR.semestral>0?fila('Semestral, al mínimo',eur(PR.semestral),'dos pagos de <span class="num">'+eur(PR.prodSem)+'</span>, '+pct(PR.semestral/PR.brutoAnual,1)+' del bruto'):'')+
+      fila('Si dejaran de pagarlas','−'+eur(PR.caida)+'/mes','netos: el sueldo base, los trienios y los complementos no se tocan','total')+'</div>'+
+      (PR.rem&&PR.rem.total>0?'<p class="pie">El remanente es el reparto de lo que sobra: puede ser cero y no se cuenta en ninguna previsión. En '+PR.rem.anio+(+PR.rem.anio<+HOY().slice(0,4)?' cobraste':' llevas')+' <span class="num">'+eur(PR.rem.total)+'</span>.</p>':'');
   }
   // ── Puestos ──
   if(PU&&esAGE()){
@@ -3411,12 +3562,15 @@ function pSueldo(){
       ['Base liquidable',eur(a.baseLiq),eur(y.baseLiq)],
       ['Mínimo exento',eur(a.minimo),eur(y.minimo)],
       ['IRPF del año<small>tipo medio</small>','−'+eur(a.irpf)+'<small>'+pct(a.tipo,1)+'</small>','−'+eur(y.irpf)+'<small>'+pct(y.tipo,1)+'</small>'],
+      ...(y.ded>0?[['Tu deducción autonómica<small>la de tu última renta</small>','—','+'+eur(y.ded)]]:[]),
       Object.assign(['Te queda al año',eur(a.neto),eur(y.neto)],{attr:' class="suma"'})]);
     s+='<p class="pie">Cobras <b class="num">'+eur(y.neto-a.neto)+'</b> más al año que él'+
-      (/*IPT*/IPT?': <span class="num">'+eur(PU.porIpt)+'</span> por la IPT (Hacienda se lleva <span class="num">'+eur(y.ipt-PU.porIpt)+'</span> de ella, el '+pct((y.ipt-PU.porIpt)/y.ipt,1)+')'+(DISC?' y <span class="num">'+eur(PU.porFiscal)+'</span> porque tu discapacidad te baja el impuesto':''):/*/IPT*/
-        ' porque tu discapacidad te baja el impuesto')+'.'+(DISC?' Al jubilarte pierdes los gastos por discapacidad, pero el mínimo exento se queda.':'')+'</p>'+plegable('su-cuenta','La cuenta completa, él y tú',cuenta);
+      (/*IPT*/IPT?': <span class="num">'+eur(PU.porIpt)+'</span> por la IPT (Hacienda se lleva <span class="num">'+eur(y.ipt-PU.porIpt)+'</span> de ella, el '+pct((y.ipt-PU.porIpt)/y.ipt,1)+')'+(DISC?(y.ded>0?', ':' y ')+'<span class="num">'+eur(PU.porFiscal)+'</span> porque tu discapacidad te baja el impuesto':''):/*/IPT*/
+        ' porque tu discapacidad te baja el impuesto')+(y.ded>0?' y <span class="num">'+eur(y.ded)+'</span> de tu deducción autonómica':'')+'.'+(DISC?' Al jubilarte pierdes los gastos por discapacidad, pero el mínimo exento se queda.':'')+'</p>'+plegable('su-cuenta','La cuenta completa, él y tú',cuenta);
     }
-    if(PU.ret&&RENTA)s+='<div class="bloque suave"><p class="estado">En tus últimas '+PU.ret.n+' nóminas te han retenido <b class="num">'+eur(PU.ret.retenido)+'</b>'+/*IPT*/(IPT?', pero con la IPT el impuesto de verdad del año es otro':'')+/*/IPT*/'. '+
+    if(A&&A.renta&&RENTA&&Math.abs(A.renta.v)>=1)s+='<div class="bloque suave"><p class="estado">'+(A.renta.v>0?(/*IPT*/IPT?'Tu pagador retiene como si la IPT no existiera. ':/*/IPT*/'Te retienen de menos. ')+'Por eso en la renta de '+A.y+', solo por '+/*IPT*/(IPT?'el sueldo y la IPT':/*/IPT*/'el sueldo'/*IPT*/)/*/IPT*/+', te tocaría pagar <b class="num">'+eur(A.renta.v)+'</b>. Puedes pedir en tu habilitación que te suban el tipo.'
+      :'Te retienen de más: en la renta de '+A.y+' te saldrían a devolver <b class="num">'+eur(-A.renta.v)+'</b>, sin contar tus inversiones.')+'</p></div>';
+    else if(PU.ret&&RENTA)s+='<div class="bloque suave"><p class="estado">En tus últimas '+PU.ret.n+' nóminas te han retenido <b class="num">'+eur(PU.ret.retenido)+'</b>'+/*IPT*/(IPT?', pero con la IPT el impuesto de verdad del año es otro':'')+/*/IPT*/'. '+
       (PU.ret.falta>0?'Faltan <b class="num">'+eur(PU.ret.falta)+'</b> que acabas pagando en junio: '+(/*IPT*/IPT?'tu pagador retiene como si la IPT no existiera':/*/IPT*/'te retienen de menos')+'. Puedes pedir en tu habilitación que te suban el tipo.':'Te sobran <b class="num">'+eur(-PU.ret.falta)+'</b>: te saldrá a devolver.')+'</p></div>';
     if(PU.niv)s+='<p class="pie">Si te reconocieran el nivel '+PU.niv.nivel+', el complemento de destino pasaría de <span class="num">'+eur(PU.niv.cdAntes)+'</span> a <span class="num">'+eur(PU.niv.cdDespues)+'</span> al mes: <span class="num">'+eur(PU.niv.bruto)+'</span> brutos al año que se quedan en <b class="num">'+eur(PU.niv.neto)+'</b> netos. Tu pensión no cambia: sale de tu subgrupo, no del nivel.</p>';
     // tablas
@@ -3426,23 +3580,29 @@ function pSueldo(){
         campo('Nivel',inp('pv-'+p.id,p.nivel,{t:'number'}))+campo('Específico al mes',inp('pc-'+p.id,String(p.ce).replace('.',','),{attr:' inputmode="decimal"'}))+'</div>'+
         '<div class="acciones"><button type="button" class="btn sec" data-pguardar="'+p.id+'">Guardar</button>'+(PU.lista.length>1?'<button type="button" class="btn peligro" data-pquitar="'+p.id+'">Quitar</button>':'')+'</div></div>').join('')+
       '<div class="acciones"><button type="button" class="btn sec" id="p-add">Añadir un puesto</button></div>'+
-      '<h3 class="h3">Comunes a todos los puestos</h3><div class="rango">'+
-      campo('Trienios al mes',inp('pcm-trienios',String(Cm.trienios).replace('.',','),{attr:' inputmode="decimal"'}))+
-      campo('Productividad al mes',inp('pcm-prodMes',String(Cm.prodMes).replace('.',','),{attr:' inputmode="decimal"'}))+
-      campo('Variable al año',inp('pcm-prodExtraAnio',String(Cm.prodExtraAnio).replace('.',','),{attr:' inputmode="decimal"'}))+
-      campo('Específico en pagas extra, %',inp('pcm-factorCE',String(Math.round(Cm.factorCE*10000)/100).replace('.',','),{attr:' inputmode="decimal"'}))+'</div>'+
-      '<div class="acciones"><button type="button" class="btn sec" id="pcm-guardar">Guardar</button></div>'+
-      '<p class="pie">Sueldo base, trienios y destino son las tablas oficiales de 2026; los específicos de los otros puestos, los de la tabla de la app actualizados a 2026. El tuyo es el de tu nómina.</p>');
+      '<p class="pie">Sueldo base, trienios, destino y pagas extra, con las tablas oficiales de '+PU.anioTabla+'. El específico del tuyo es el de tu nómina; los de los otros puestos, los que estaban en la app, puestos al día. A todos se les suma lo mismo que a ti: '+
+        '<span class="num">'+eur(Cm.trienios)+'</span> de trienios y <span class="num">'+eur(Cm.prodMes)+'</span> de productividad al mes, y dos pagos semestrales de <span class="num">'+eur(Cm.prodSem)+'</span>, el mínimo. El remanente no se cuenta.</p>');
   }
   return s;
 }
+function pSueldo(){
+  const L=esAGE()?anLista():{anios:[]}, y=anElegido(L), A=y?Q('anioS|'+y,P=>P.anioSueldo(y)):null;
+  if(!A)return sueldoSinTablas()+sueldoPuestos(null);
+  let s=titulo('Tu sueldo')+anPestanas(L,y);
+  if(L.falta)s+=anPideTabla(L);
+  s+=anSueldo(A);
+  if(A.estado!=='futuro')s+=sueldoNominas(y);
+  // la comparativa de puestos va con las tablas de hoy: solo en el año en curso
+  if(anEsHoy(L,y)){ s+=sueldoPuestos(A); if(!L.falta)s+=anPideTabla(L); }
+  return s;
+}
 function enlazarSueldo(){
+  enlazarAnios();   // v173
   document.querySelectorAll('[data-nom]').forEach(b=>b.onclick=()=>{SU.nom=SU.nom===b.dataset.nom?null:b.dataset.nom;pintar();});
   const t=$('#su-todas'); if(t)t.onclick=()=>{SU.todas=true;pintar();};
   document.querySelectorAll('[data-chip="super"]').forEach(b=>b.onclick=()=>{SU.per=b.dataset.v;pintar();});
   document.querySelectorAll('[data-chip="suneto"]').forEach(b=>b.onclick=()=>cambiar(b.dataset.v==='1'?'la comparativa va en neto':'la comparativa va en bruto',()=>E('setPuestoCfg("verNeto",'+(b.dataset.v==='1')+')'),{hecho:'Hecho.'}));
   document.querySelectorAll('[data-prod]').forEach(b=>b.onclick=()=>cambiar('cambiado el tipo de ese pago',()=>E('toggleProdTipo('+jsq(b.dataset.prod)+')')));
-  const pr=$('#su-prodreal'); if(pr)pr.onclick=()=>cambiar('productividad variable al día',()=>E('aplicarProdReal()'));
   const ac=$('#su-actual'); if(ac)ac.onchange=()=>cambiar('puesto actual cambiado',()=>E('setPuestoActual('+jsq(ac.value)+')'));
   document.querySelectorAll('[data-pguardar]').forEach(b=>b.onclick=()=>{const id=b.dataset.pguardar;
     cambiar('puesto guardado',()=>{E('setPuestoCampo('+jsq(id)+',"nombre",'+jsq(val('pn-'+id))+')');E('setPuestoCampo('+jsq(id)+',"grupo",'+jsq(val('pg-'+id))+')');
@@ -3451,8 +3611,6 @@ function enlazarSueldo(){
   document.querySelectorAll('[data-pquitar]').forEach(b=>b.onclick=()=>{if(!confirm('¿Quitar este puesto de la tabla?'))return;
     cambiar('puesto quitado',()=>E('__LEG.P.puestoQuitar('+jsq(b.dataset.pquitar)+')'));});
   const pa=$('#p-add'); if(pa)pa.onclick=()=>{PLEG['su-tab']=true; cambiar('puesto añadido',()=>E('__LEG.P.puestoAdd()'),{hecho:'Puesto añadido al final de la tabla: ponle nombre, grupo, nivel y específico.'});};
-  const pg=$('#pcm-guardar'); if(pg)pg.onclick=()=>cambiar('datos comunes guardados',()=>{['trienios','prodMes','prodExtraAnio'].forEach(k=>E('setPuestoCfg('+jsq(k)+','+jsq(val('pcm-'+k))+')'));
-    const f=numIn('pcm-factorCE'); if(f!=null)E('setPuestoCfg("factorCE",'+(f/100)+')');});
 }
 PINTORES.sueldo=[pSueldo,enlazarSueldo];
 
@@ -3629,12 +3787,14 @@ function pFuturo(){
   const PE=Q('pension',P=>P.pension()), PR=Q('proy',P=>P.proyeccion()), AU=Q('autonomia',P=>P.autonomia());
   let s=titulo('Futuro');
   if(!PE)return s+vacio('Faltan tus datos de la pensión: fecha de nacimiento y de ingreso. Rellénalos abajo.')+datosPension(null);
+  // v173 · la pensión de cada año; lo de más abajo (cuándo te jubilas, la proyección) es de hoy y va solo en el año en curso
+  const LA=esAGE()?anLista():{anios:[]}, yA=anElegido(LA);
+  if(yA){ s+=anPestanas(LA,yA)+anPension(LA,yA); if(!anEsHoy(LA,yA))return s; }
   const esc_=PE.escenario, F=PE.F;
   const elegido={voluntaria:PE.vol,forzosa:PE.forz,prorroga:PE.max}[esc_]||PE.forz;
   // ── Cuándo ──
-  s+='<p class="tienes">Te jubilas</p><div class="cifra num">'+fechaLarga(elegido.fecha)+'</div>'+
-    '<div class="linea-res">'+({voluntaria:'la voluntaria, lo antes que puedes',forzosa:'la forzosa: a los '+PE.cfg.edadForzosa+' te jubilan de oficio',prorroga:'con prórroga hasta los '+PE.cfg.edadMaxProlong+', si te la autorizan'}[esc_])+
-    ', con '+elegido.edad+' años y '+elegido.anios+' de servicio</div>';
+  s+='<h2>Cuándo te jubilas</h2><p class="estado">El <b class="num">'+fechaLarga(elegido.fecha)+'</b>, '+({voluntaria:'la voluntaria, lo antes que puedes',forzosa:'la forzosa: a los '+PE.cfg.edadForzosa+' te jubilan de oficio',prorroga:'con prórroga hasta los '+PE.cfg.edadMaxProlong+', si te la autorizan'}[esc_])+
+    ', con '+elegido.edad+' años y '+elegido.anios+' de servicio.</p>';
   s+=chips('jub',[['voluntaria','Voluntaria, '+fecha(F.fVoluntaria)],['forzosa','Forzosa, '+fecha(F.fForzosa)],['prorroga','Prórroga, '+fecha(F.fMax)]],esc_);
   s+='<p class="pie">La fecha que elijas es la que usa toda la app: la proyección de abajo y la de la vivienda.</p>';
   // ── Año a año ──
@@ -3735,6 +3895,7 @@ function datosPension(PE){
   return '<h2 id="fu-datos">Tus datos de la pensión</h2>'+plegable('fu-datos-p','Cambiar tus datos y las revalorizaciones',f);
 }
 function enlazarFuturo(){
+  enlazarAnios();   // v173
   document.querySelectorAll('[data-chip="jub"]').forEach(b=>b.onclick=()=>cambiar('escenario de jubilación cambiado',()=>E('setJubEscenario('+jsq(b.dataset.v)+')'),{hecho:'Hecho: toda la app usa ya esa fecha.'}));
   document.querySelectorAll('[data-chip="apo"]').forEach(b=>b.onclick=()=>{const m=b.dataset.v; let r=[];
     if(m==='manual'){FU.apoManual=true;pintar();const e=$('#fu-apo');if(e){e.scrollIntoView({block:'center'});e.focus();}return;}

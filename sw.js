@@ -1,5 +1,5 @@
 // ════════════════════════════════════════════════════════════════════
-// «DISFRUTA LA VIDA» · FUNCIONAR SIN CONEXIÓN · v173
+// «DISFRUTA LA VIDA» · FUNCIONAR SIN CONEXIÓN · v174
 // ════════════════════════════════════════════════════════════════════
 // Guarda una copia de la app (las dos páginas, motor.js, el icono y el lector
 // de PDF, que desde la v171 va dentro de la app). Con conexión manda SIEMPRE lo del servidor: cada vez que abres
@@ -7,8 +7,8 @@
 // versión recién subida se ve al momento. La copia solo se usa si no hay red:
 // sin cobertura, la app abre con lo último que se cargó.
 // Tus datos no pasan por aquí: están en el almacén del navegador (IndexedDB).
-const CACHE='dlv-v173';
-const PROPIOS=['','index.html','nueva.html','motor.js','icon.png','pdf.min.js','pdf.worker.min.js'];   // v171 · el lector de PDF, propio
+const CACHE='dlv-v174';
+const PROPIOS=['','index.html','nueva.html','motor.js','icon.png','pdf.min.js','pdf.worker.min.js','ocr.bin'];   // v171 · el lector de PDF, propio · v174 · y el de fotos
 const PDFJS=/^https:\/\/cdnjs\.cloudflare\.com\/ajax\/libs\/pdf\.js\/3\.11\.174\//;
 
 function base(){ return new URL(self.registration.scope).pathname; }   // p. ej. /patrimonio/

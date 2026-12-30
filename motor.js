@@ -9,7 +9,7 @@
 //
 // Si se sube una app sin su motor (o al revés), las dos lo detectan por
 // MOTOR_VERSION y no arrancan a medias.
-const MOTOR_VERSION='v173';
+const MOTOR_VERSION='v174';
 // ═══════════════════════════════════════════════════════════════════════
 // DATA MODEL
 // ═══════════════════════════════════════════════════════════════════════
@@ -220,7 +220,7 @@ function dividendosDe(stockId){
   });
 }
 function dividendosSinAsignar(){
-  return (typeof incomeLog!=='undefined'?incomeLog:[]).filter(x=>x.cat==='dividendo'&&
+  return (typeof incomeLog!=='undefined'?incomeLog:[]).filter(x=>x.cat==='dividendo'&&!x.ajeno&&   // v174
     !(cfg.stocks||[]).some(s=>dividendosDe(s.id).some(d=>d.id===x.id)));
 }
 function asignarDividendo(incId){
@@ -10521,10 +10521,13 @@ function degiroParse(text){
     if(ci.eur>=0) eur=dgNum(r[ci.eur]);
     else { for(let k=r.length-1;k>=1;k--){const v=dgNum(r[k]); if(v!==null){eur=v;break;}} }
     if(eur==null)return;
+    // v174 · la moneda, el importe en ella y el precio, si vienen
+    let mon=null, loc=null; for(let k=0;k<r.length;k++){ const c=String(r[k]||'').trim(), m=/^(USD|GBP|GBX|CHF|SEK|NOK|DKK|CAD|EUR)(?:\s+([-\d.,]+))?$/i.exec(c); if(m){ mon=m[1].toUpperCase(); loc=m[2]?dgNum(m[2]):dgNum(r[k+1]); break; } }
+    const ipx=head.findIndex(h=>/^(precio|closing|price|prijs|koers|kurs|cours|prezzo)/i.test(h));
     out.push({prod,
       isin:String(ci.isin>=0?(r[ci.isin]||''):'').trim().toUpperCase(),
       qty:ci.qty>=0?dgNum(r[ci.qty]):null,
-      eur});
+      eur,mon,loc,px:ipx>=0?dgNum(r[ipx]):null});
   });
   if(!out.length) return {err:'No se reconoció ninguna posición dentro del archivo.'};
   return {rows:out,porCabecera,head};
@@ -10634,7 +10637,7 @@ function xtbParse(buf){
   // ─── Posiciones abiertas ───
   // XTB escribe CADA posición dos veces: una fila resumen con el nombre del
   // instrumento y, debajo, una fila por cada posición abierta cuyo «nombre» es
-  // el número de posición (2804500611). Cogerlas todas contaba la acción dos
+  // el número de posición (una fila de solo cifras). Cogerlas todas contaba la acción dos
   // veces y creaba una posición fantasma llamada como el número. Manda la fila
   // resumen; las de número solo se usan si no hubiera resumen.
   const rows=[]; const crudas=[]; const abiertasEn=[]; const nombreTick={};
@@ -10659,7 +10662,7 @@ function xtbParse(buf){
         if(ab!=null)abiertasEn.push({nombre:nombreTick[tk]||tk||prod,t:ab});
         const eur=xtbNum(r[ci.eur]);
         if(eur==null)continue;
-        crudas.push({prod,isin:'',qty:ci.qty>=0?xtbNum(r[ci.qty]):null,eur,
+        crudas.push({prod,isin:'',qty:ci.qty>=0?xtbNum(r[ci.qty]):null,eur,px:ci.px>=0?xtbNum(r[ci.px]):null,
                    tick:ci.tick>=0?String(r[ci.tick]||'').trim():''});
       }
     }
@@ -10670,6 +10673,7 @@ function xtbParse(buf){
         if(conNombre.has((x.tick||x.prod).toUpperCase()))return;   // ya está la fila resumen
         x.prod=x.tick||x.prod;                                     // sin resumen, al menos el ticker
       }
+      if(!(x.px>0)){ const y=crudas.find(z=>esNum(z)&&z.px>0&&z.tick&&z.tick===x.tick); if(y)x.px=y.px; }   // v174
       rows.push(x);
     });
   }
@@ -11294,6 +11298,7 @@ function degiroCommit(){
     if(r.tick)stk.tick=r.tick;
     cfg.stocks.push(stk); ponerBal(stk.id,r.eur); nue++;
   });
+  try{ aprendePrecios(plan.upd,date,bk?bk.id:''); }catch(e){fallo('precios',e)}   // v174
   // ─── Liquidez: al bróker que hayas elegido, no siempre al primero ──
   const efectivo=(P.cash!=null&&isFinite(P.cash))?Math.round(P.cash*100)/100:null;
   if(bk&&efectivo!=null){
@@ -15667,6 +15672,109 @@ function setAnioNotas(y,N){
   Object.keys(N||{}).forEach(k=>{ const t=String(N[k]||'').trim().replace(/</g,'‹').replace(/>/g,'›').slice(0,300); if(t)A.notas[k]=t; else delete A.notas[k]; });
   if(!Object.keys(A.notas).length)delete A.notas;
   return true;
+}
+
+
+// ════════════════════════════════════════════════════════════════════
+// v174 · VALORES DE UNA VEZ
+// ════════════════════════════════════════════════════════════════════
+// Saldos, valor liquidativo de los fondos, precio de las acciones y efectivo de
+// los brókers, todo en una pasada. De una acción se da el precio en su moneda y
+// aquí se reparte por bróker con los títulos que hay en cada uno: así, con una
+// cotización se pone al día aunque la tengas en dos sitios.
+function titulosPorBroker(id){
+  const xt=(cfg.brokers||[]).find(b=>/xtb/i.test(b.name||'')), dg=(cfg.brokers||[]).find(b=>/degiro|flatex/i.test(b.name||''));
+  const P=stockPartes(id), con=(P.partes||[]).map(p=>p.brk).filter(Boolean); let nx=0,nr=0;
+  transactions.forEach(t=>{ if(t.stockId!==id||(t.type!=='buy'&&t.type!=='sell'))return; const n=(t.type==='buy'?1:-1)*(Number(t.shares)||0); if(/xtb/i.test(String(t.src||'')))nx+=n; else nr+=n; });
+  const tot=nx+nr, nom=b=>((cfg.brokers||[]).find(x=>x.id===b)||{}).name||'';
+  if(!(tot>1e-6))return [];
+  // lo que se compró en un bróker y se vendió en otro, o sin bróker claro: todo a uno
+  if(nx<-1e-6||nr<-1e-6||!xt){ const b=con[0]||(xt&&nx>nr?xt.id:'')||(dg?dg.id:((cfg.brokers||[])[0]||{}).id)||''; return [{brk:b,name:nom(b),n:tot}]; }
+  const otro=con.find(b=>b!==xt.id)||(dg?dg.id:'')||'', out=[];
+  if(nr>1e-6)out.push({brk:otro,name:nom(otro),n:nr}); if(nx>1e-6)out.push({brk:xt.id,name:nom(xt.id),n:nx});
+  return out;
+}
+// Cuántos dólares o libras es un euro: lo último que se sabe, de tus valores o de tus operaciones
+function cambiosEuro(){
+  const out={}, mira=(m,v,f)=>{ v=Number(v); if(!m||m==='EUR'||!(v>0)||!f)return; if((m==='GBP'||m==='GBX')&&v>10)v/=100; if(m==='GBX')m='GBP'; if(!out[m]||f>=out[m].f)out[m]={v,f}; };
+  transactions.forEach(t=>mira(t.currency,t.rate,t.date)); balanceLog.forEach(b=>mira(b.currency||b.mon,b.rate||b.fx,b.date));
+  Object.entries(cfg.cambios||{}).forEach(([m,c])=>{ if(c&&(!out[m]||(c.f||'')>=out[m].f))out[m]={v:Number(c.v),f:c.f}; });
+  return out;
+}
+function monedaAccion(s){
+  if(s.mon)return s.mon; const p=String(s.isin||'').slice(0,2), t=String(s.tick||'');
+  if(p==='US'||/\.US$/i.test(t))return 'USD'; if(['GB','JE','GG','IM'].includes(p)||/\.UK$/i.test(t))return 'GBX';
+  if(p==='CH')return 'CHF'; if(p==='SE')return 'SEK'; if(p==='NO')return 'NOK'; if(p==='DK')return 'DKK'; return 'EUR';
+}
+// Las carteras de DEGIRO y XTB traen, además del valor en euros, el precio en su
+// moneda: de ahí salen la moneda de cada acción y el cambio del día, sin pedirlos.
+const CAMBIO_CABE={EUR:[.98,1.02],USD:[.8,1.7],GBP:[.6,1.1],GBX:[60,110],CHF:[.8,1.25],SEK:[8,14],NOK:[8,15],DKK:[7.2,7.7],CAD:[1.2,1.9]};
+function aprendePrecios(L,date,brk){
+  (L||[]).forEach(u=>{ const r=u.row||{}, k=u.stk; if(!k||!(r.eur>0))return; const cabe=(m,x)=>{const c=CAMBIO_CABE[m];return !!c&&x>=c[0]&&x<=c[1];};
+    let mon=null, fx=null;   // fx: cuántas unidades de la moneda del precio es un euro
+    const q=r.px>0&&r.qty>0?r.px*r.qty/r.eur:null;
+    if(r.mon&&r.loc>0){ const x=r.loc/r.eur; if(cabe(r.mon,x)){ mon=r.mon; fx=x; if(q&&r.mon==='GBP'&&cabe('GBX',q)){ mon='GBX'; fx=q; } } }
+    if(!mon&&q){ const t=String(r.tick||k.tick||''), c=/\.US$/i.test(t)?['USD']:/\.UK$/i.test(t)?['GBX','GBP']:/\.(FR|DE|NL|ES|IT|BE|PT|FI|IE)$/i.test(t)?['EUR']:/\.CH$/i.test(t)?['CHF']:/\.SE$/i.test(t)?['SEK']:/\.NO$/i.test(t)?['NOK']:/\.DK$/i.test(t)?['DKK']:[]; mon=c.find(m=>cabe(m,q))||null; fx=mon?q:null; }
+    if(!mon)return; k.mon=mon;
+    if(mon!=='EUR'){ const m=mon==='GBX'?'GBP':mon, v=mon==='GBX'?fx/100:fx; cfg.cambios=cfg.cambios||{}; if(!cfg.cambios[m]||date>=cfg.cambios[m].f)cfg.cambios[m]={v:Math.round(v*1e5)/1e5,f:date}; }
+    const b=balanceLog.find(x=>x.refType==='stock'&&x.refId===k.id&&x.date===date&&(x.brk||'')===(brk||'')); if(b&&r.px>0){ b.px=r.px; b.mon=mon; if(mon!=='EUR')b.fx=Math.round(fx*1e5)/1e5; }
+  });
+}
+// Lo que hace falta para la tabla de valores y para el lector
+function valoresHoy(){
+  const agg=getStockAggregates(), F={};
+  (cfg.stocks||[]).forEach(s=>{ const a=agg[s.id]; if(!a||a.isClosed||!(a.totalShares>1e-6))return;
+    const P=stockPartes(s.id), T=titulosPorBroker(s.id), sin=(P.partes||[]).find(x=>!x.brk);
+    F[s.id]={id:s.id,name:s.name,isin:s.isin||null,ticks:[s.tick].concat(s.ticks||[]).filter(Boolean),alias:s.alias||[],mon:monedaAccion(s),monSegura:!!s.mon,n:a.totalShares,v0:P.total!=null?P.total:(getStockInfo(s.id).amount||0),f0:P.date||getStockInfo(s.id).date||null,
+      partes:T.map(t=>{ const p=(P.partes||[]).find(x=>x.brk===t.brk); return {...t,v0:p?p.amount:(sin?sin.amount*t.n/a.totalShares:0),f0:p?p.date:(sin?sin.date:null)}; })};
+    const e=getBalanceEntries('stock',s.id)[0]; if(e&&e.px>0&&e.mon&&e.date===F[s.id].f0){ F[s.id].px0=e.px; F[s.id].monpx=e.mon; } });
+  const fon=(cfg.funds||[]).map(f=>{ const e=getBalanceEntries('fund',f.id)[0], L=__LEG_LISTAS(f.id); return {id:f.id,name:f.name,isin:f.isin||null,alias:f.alias||[],pp:f.tipo==='pp',pa:L.pa,vl0:e&&e.vl?e.vl:(e&&L.pa>0?e.amount/L.pa:null),v0:e?e.amount:0,f0:e?e.date:null,sinVL:L.sinVL,ap:transactions.filter(t=>t.type==='fund_aport'&&(t.fundId===f.id||t.stockId===f.id)).map(t=>[t.date,Number(t.participaciones)||0])}; });
+  return {hoy:todayISO(),cambios:cambiosEuro(),
+    cuentas:(cfg.accounts||[]).map(a=>{const i=getAccountInfo(a.id);return {id:a.id,name:a.name,fin4:a.fin4||null,alias:a.alias||[],v0:i.amount,f0:i.source==='log'?i.date:null};}),
+    deudas:(cfg.debts||[]).map(d=>{const e=getBalanceEntries('debt',d.id)[0];return {id:d.id,name:d.name,v0:e?e.amount:0,f0:e?e.date:null};}),
+    brokers:(cfg.brokers||[]).map(b=>{const i=getBrokerInfo(b.id);return {id:b.id,name:b.name,v0:i.amount,f0:i.date};}),
+    fondos:fon,acciones:Object.values(F).sort((a,b)=>b.v0-a.v0)};
+}
+// participaciones: las últimas apuntadas más las de las aportaciones posteriores
+function __LEG_LISTAS(id){
+  const B=getBalanceEntries('fund',id), c=B.find(b=>Number(b.parts)>0), d=c?c.date:null, base=c?Number(c.parts):fundParts(id);
+  const ap=transactions.filter(t=>t.type==='fund_aport'&&(t.fundId===id||t.stockId===id)&&d&&t.date>d), con=ap.filter(t=>Number(t.participaciones)>0);
+  return {pa:Math.round((base+con.reduce((s,t)=>s+Number(t.participaciones),0))*1e6)/1e6,sinVL:ap.length-con.length};
+}
+// Apunta los valores. El mismo día y del mismo sitio, el nuevo sustituye al anterior.
+function aplicarValores(o){
+  let n=0; const src=o.src||'mano';
+  const pon=b=>{ const i=balanceLog.findIndex(x=>x.refType===b.refType&&x.refId===b.refId&&x.date===b.date&&(x.brk||'')===(b.brk||''));
+    if(i>=0){ const id=balanceLog[i].id; balanceLog[i]={...b,id}; } else balanceLog.push({id:'bal_v'+Date.now()+'_'+balanceLog.length,...b}); n++; };
+  const okF=f=>/^\d{4}-\d{2}-\d{2}$/.test(String(f||''))&&f<=todayISO()?f:todayISO();
+  Object.entries(o.cambios||{}).forEach(([m,v])=>{ v=Number(v); if(v>0){ cfg.cambios=cfg.cambios||{}; cfg.cambios[m]={v,f:okF(o.f)}; } });
+  (o.filas||[]).forEach(x=>{ const date=okF(x.f||o.f);
+    if(x.t==='acc'||x.t==='broker'||x.t==='debt'){ const a=Number(x.v); if(isFinite(a))pon({refType:x.t,refId:x.id,date,amount:_r2(a),src}); }
+    else if(x.t==='fund'){ const vl=Number(x.vl), pa=Number(x.pa); if(!(vl>0&&pa>0))return; const f=cfg.funds.find(z=>z.id===x.id); if(!f)return; if(!balanceLog.some(b=>b.refType==='fund'&&b.refId===x.id&&b.date>date))f.parts=pa;   // un certificado viejo no cambia las de hoy
+     
+      pon({refType:'fund',refId:x.id,date,amount:_r2(x.v>0?x.v:vl*pa),vl,parts:pa,src}); }
+    else if(x.t==='stock'){ const s=cfg.stocks.find(z=>z.id===x.id); if(!s)return; if(x.mon)s.mon=x.mon;
+      (x.partes||[]).forEach(p=>{ if(p.v>=0)pon({refType:'stock',refId:x.id,date,amount:_r2(p.v),src:'precio',...(p.brk?{brk:p.brk}:{}),px:x.px,mon:x.mon,...(x.mon&&x.mon!=='EUR'?{fx:x.fx}:{})}); }); }
+    if(x.alias){ const L={fund:cfg.funds,stock:cfg.stocks,acc:cfg.accounts}[x.t], z=(L||[]).find(q=>q.id===x.id); if(z){ z.alias=[...new Set((z.alias||[]).concat(x.alias))].slice(-6); } }
+  });
+  save(); return n;
+}
+
+// Lo que apuntaste a mano y ahora trae el extracto es el mismo dinero: mismo
+// importe, cinco días de margen y el del banco llegó después. Queda el del banco,
+// con tu categoría y tu nombre como alias.
+function casarApuntados(){
+  let n=0; const D=s=>Date.parse(String(s).slice(0,10)), ts=id=>{const m=String(id).match(/_(\d{13})/);return m?+m[1]:0;}, ce=compExpenseIds(), ci=compIncomeIds();
+  const une=(L,nom,sin,comp)=>{ const fuera=new Set(), us=new Set();
+    L.filter(x=>x.mano&&!comp.has(x.id)).forEach(m=>{
+      const c=L.filter(x=>x!==m&&!x.mano&&!us.has(x.id)&&/^(exp|inc)_/.test(String(x.id))&&ts(x.id)>ts(m.id)&&Math.abs((+x.amt||0)-(+m.amt||0))<.005&&Math.abs(D(x.date)-D(m.date))<=5*864e5)
+        .sort((a,b)=>Math.abs(D(a.date)-D(m.date))-Math.abs(D(b.date)-D(m.date)))[0];
+      if(!c)return; us.add(c.id); fuera.add(m.id); n++;
+      if(m.cat&&m.cat!==sin&&(!c.cat||c.cat===sin||c.cat!==m.cat))c.cat=m.cat; ['pendDev','noRec','noRecAuto','stockId'].forEach(k=>{ if(m[k]!=null&&c[k]==null)c[k]=m[k]; });
+      if(m[nom]&&m[nom]!==c[nom]){ c.alias=c.alias||[]; if(!c.alias.includes(m[nom]))c.alias.push(m[nom]); }
+    });
+    return fuera.size?L.filter(x=>!fuera.has(x.id)):L; };
+  expenseLog=une(expenseLog,'name','otro',ce); incomeLog=une(incomeLog,'desc','otro2',ci); if(n)save(); return n;
 }
 
 // ─── INIT ───────────────────────────────────────────────────────────

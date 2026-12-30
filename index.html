@@ -629,7 +629,7 @@ nav::-webkit-scrollbar{display:none}
 <div class="topbar">
 <header>
   <div>
-    <div class="logo">Disfruta la Vida <small>· Patrimonio · v173 · <a href="./nueva.html" style="color:inherit">versión nueva</a></small></div>
+    <div class="logo">Disfruta la Vida <small>· Patrimonio · v174 · <a href="./nueva.html" style="color:inherit">versión nueva</a></small></div>
     <div style="font-size:10px;opacity:.85;margin-top:2px" id="hdr-date"></div>
   </div>
   <div class="hdr-right">
@@ -2112,7 +2112,7 @@ function almacenRoto(){
 // ════════════════════════════════════════════════════════════════════
 // Las dos apps usan el mismo motor.js. Si falta, o si es de otra versión que
 // esta página (porque se ha subido uno y no el otro), se dice y no se arranca.
-const MOTOR_ESPERADO='v173';
+const MOTOR_ESPERADO='v174';
 function motorFallo(titulo,detalle){
   if(document.getElementById('motor-fallo'))return;
   const d=document.createElement('div');
@@ -2202,7 +2202,7 @@ if('serviceWorker' in navigator&&(location.protocol==='https:'||location.hostnam
 ALM.listo.then(()=>{
   if(ALM.modo==='roto'){ almacenRoto(); return; }
   const s=document.createElement('script');
-  s.src='motor.js?v=v173';
+  s.src='motor.js?v=v174';
   s.onerror=motorNoCarga;
   s.onload=()=>{ if(typeof MOTOR_VERSION==='undefined')motorComprobar(''); };
   document.body.appendChild(s);

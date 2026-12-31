@@ -3,9 +3,9 @@
 <head>
 <meta charset="UTF-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; worker-src 'self' blob:; frame-src 'none'; object-src 'none'; base-uri 'self'; form-action 'none'">
-<!-- v171 · Esta línea prohíbe a la página conectarse a cualquier sitio que no sea el suyo:
-     aunque hubiera un fallo, tus datos no pueden salir del aparato. -->
 <meta name="viewport" content="width=device-width,initial-scale=1">
+<script>if(!/[?&]antigua\b/.test(location.search)){ location.replace('./nueva.html'+location.hash); document.write('<plaintext hidden>'); }
+</script>
 <title>Disfruta la Vida — Patrimonio</title>
 <link rel="apple-touch-icon" href="icon.png">
 <link rel="icon" type="image/png" href="icon.png">
@@ -33,8 +33,6 @@ body.dark{
 body.dark .kpi,body.dark .card,body.dark .add-panel{background:var(--surface)}
 body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;
   background:var(--bg);color:var(--text);font-size:14px;line-height:1.5;min-height:100vh}
-
-/* ── LAYOUT ─────────────────────────────────────────────────────── */
 header{background:var(--navy);color:#fff;padding:.8rem 1.5rem;display:flex;
   align-items:center;justify-content:space-between;gap:1rem;
   position:sticky;top:0;z-index:200}
@@ -52,15 +50,11 @@ nav{background:var(--surface);border-bottom:1px solid var(--border);
 .nbtn:hover:not(.active){color:var(--text)}
 main{padding:1.25rem;max-width:1060px;margin:0 auto;width:100%}
 .panel{display:none}.panel.active{display:block}
-
-/* ── CARDS ────────────────────────────────────────────────────── */
 .card{background:var(--surface);border-radius:var(--r);box-shadow:var(--shadow);
   padding:1.125rem 1.25rem;margin-bottom:1.125rem}
 .card-hdr{display:flex;align-items:center;justify-content:space-between;
   margin-bottom:.875rem;flex-wrap:wrap;gap:.5rem}
 .card-title{font-size:13px;font-weight:600}
-
-/* ── KPI GRID ─────────────────────────────────────────────────── */
 .kpi-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));
   gap:10px;margin-bottom:1.125rem}
 .kpi{background:var(--surface);border-radius:var(--r);padding:.875rem 1rem;
@@ -78,8 +72,6 @@ main{padding:1.25rem;max-width:1060px;margin:0 auto;width:100%}
 .kpi-sub.pos{color:var(--teal)}.kpi-sub.neg{color:var(--red)}
 .kpi-arrow{font-size:11px;transition:transform .2s}
 .kpi.expanded .kpi-arrow{transform:rotate(180deg)}
-
-/* ── EXPANDABLE DETAIL ────────────────────────────────────────── */
 .kpi-detail{display:none;background:var(--surface);border-radius:var(--r);
   box-shadow:var(--shadow);margin-top:-6px;margin-bottom:1.125rem;
   overflow:hidden;border-top:2px solid var(--navy)}
@@ -106,26 +98,18 @@ main{padding:1.25rem;max-width:1060px;margin:0 auto;width:100%}
   font-family:inherit;transition:background .15s}
 .save-inline:hover{background:var(--navy2)}
 .update-hint{font-size:10px;color:var(--teal);margin-left:6px}
-
-/* ── SCENARIO BTNS ────────────────────────────────────────────── */
 .sc-group{display:flex;gap:5px}
 .sc-btn{padding:4px 11px;font-size:11px;font-weight:500;border-radius:20px;
   cursor:pointer;border:1.5px solid var(--border);background:none;color:var(--muted);transition:all .15s}
 .sc-btn.active{border-color:var(--navy);background:var(--navy);color:#fff}
-
-/* ── LEGEND ───────────────────────────────────────────────────── */
 .legend{display:flex;flex-wrap:wrap;gap:12px;font-size:11px;color:var(--muted);margin-bottom:.75rem}
 .lg{display:flex;align-items:center;gap:5px}
 .lg-line{width:18px;height:2.5px;border-radius:2px}
 .lg-dot{width:9px;height:9px;transform:rotate(45deg);border-radius:1px}
 .lg-dash{width:18px;border-top:2px dashed currentColor}
-
-/* ── CHARTS ───────────────────────────────────────────────────── */
 .chart-wrap{position:relative;width:100%}
 .two-col{display:grid;grid-template-columns:1fr 1fr;gap:1.125rem;margin-bottom:1.125rem}
 @media(max-width:580px){.two-col{grid-template-columns:1fr}}
-
-/* ── PROJ TABLE ───────────────────────────────────────────────── */
 .proj-table{width:100%;border-collapse:collapse;font-size:12px}
 .proj-table th{padding:6px 10px;text-align:right;font-weight:600;font-size:10.5px;
   text-transform:uppercase;letter-spacing:.04em;color:var(--muted);background:var(--surface2)}
@@ -133,8 +117,6 @@ main{padding:1.25rem;max-width:1060px;margin:0 auto;width:100%}
 .proj-table td{padding:6px 10px;text-align:right;border-top:1px solid var(--border)}
 .proj-table td:first-child{text-align:left;font-weight:500}
 .row-cons td{color:var(--muted)}.row-base td{color:var(--teal)}.row-opt td{color:var(--amber)}.row-sup td{color:#7A1FA0}
-
-/* ── FORM ─────────────────────────────────────────────────────── */
 .fsec{margin-bottom:1.375rem}
 .fsec-title{font-size:10.5px;text-transform:uppercase;letter-spacing:.07em;
   font-weight:700;color:var(--navy);margin-bottom:.75rem;
@@ -152,8 +134,6 @@ main{padding:1.25rem;max-width:1060px;margin:0 auto;width:100%}
 .fld input:focus,.fld select:focus{outline:none;border-color:var(--navy);
   box-shadow:0 0 0 3px rgba(11,61,145,.09)}
 .fld-full{grid-column:1/-1}
-
-/* ── DYNAMIC ROWS ─────────────────────────────────────────────── */
 .dyn-list{display:flex;flex-direction:column;gap:6px;margin-bottom:.5rem}
 .dyn-row{display:flex;align-items:center;gap:.5rem;padding:.5rem .75rem;
   background:var(--surface2);border-radius:var(--r-sm);border:1px solid var(--border)}
@@ -175,8 +155,6 @@ main{padding:1.25rem;max-width:1060px;margin:0 auto;width:100%}
   border-radius:var(--r-sm);background:none;color:var(--muted);font-family:inherit;
   width:100%;transition:all .15s;margin-top:2px}
 .btn-add:hover{border-color:var(--navy);color:var(--navy);background:var(--surface2)}
-
-/* ── ADD-INLINE PANEL ─────────────────────────────────────────── */
 .add-panel{background:#EBF0FA;border:1.5px solid #B8CAEE;border-radius:var(--r-sm);
   padding:.75rem;margin-top:.375rem;display:none}
 .add-panel.open{display:block}
@@ -185,23 +163,17 @@ main{padding:1.25rem;max-width:1060px;margin:0 auto;width:100%}
 .add-panel-row .fld{flex:1;min-width:110px}
 .add-panel-row .fld input{font-size:12px;padding:.35rem .5rem}
 .add-panel-btns{display:flex;gap:.375rem;flex-shrink:0;align-items:flex-end}
-
-/* ── SELL PANEL ───────────────────────────────────────────────── */
 .sell-panel{background:#FEF5E0;border:1.5px solid #E0C060;border-radius:var(--r-sm);
   padding:.75rem;margin-top:4px;display:none}
 .sell-panel.open{display:block}
 .sell-panel-title{font-size:11px;font-weight:600;color:var(--amber);margin-bottom:.5rem}
 .sell-result{padding:.5rem .75rem;background:#fff;border-radius:var(--r-xs);
   border:1px solid #E0C060;font-size:12px;margin-top:.5rem}
-
-/* ── APORT ROW ────────────────────────────────────────────────── */
 .aport-row{display:flex;align-items:center;gap:.6rem;flex-wrap:wrap;
   padding:.625rem .875rem;background:var(--surface2);border-radius:var(--r-sm);
   border:1.5px solid var(--border);margin-bottom:.75rem}
 .aport-row label{font-size:12.5px;cursor:pointer;display:flex;align-items:center;gap:.4rem}
 .aport-row input[type=checkbox]{width:15px;height:15px;accent-color:var(--amber)}
-
-/* ── SUMMARY BOX ──────────────────────────────────────────────── */
 .sum-box{padding:.875rem 1rem;background:#E8EFF9;border:1px solid #B8CAEE;
   border-radius:var(--r-sm);margin:.75rem 0;font-size:12.5px}
 .sum-box-title{font-weight:600;color:var(--navy);margin-bottom:.5rem;font-size:12px;
@@ -211,8 +183,6 @@ main{padding:1.25rem;max-width:1060px;margin:0 auto;width:100%}
 .sum-row:last-child{border-bottom:none;padding-top:6px;font-weight:700;font-size:13px}
 .sum-row span:last-child{font-weight:600}
 .sum-row .pos{color:var(--teal)}.sum-row .neg{color:var(--red)}
-
-/* ── BTNS ─────────────────────────────────────────────────────── */
 .btn-primary{width:100%;padding:.7rem;font-size:14px;font-weight:600;cursor:pointer;
   border:none;border-radius:var(--r-sm);background:var(--navy);color:#fff;
   font-family:inherit;transition:background .15s}
@@ -223,8 +193,6 @@ main{padding:1.25rem;max-width:1060px;margin:0 auto;width:100%}
 .btn-cancel{padding:.45rem .875rem;font-size:12px;cursor:pointer;
   border:1px solid var(--border);border-radius:var(--r-sm);background:none;
   color:var(--muted);font-family:inherit}
-
-/* ── TABLE ────────────────────────────────────────────────────── */
 .table-wrap{overflow-x:auto;border-radius:var(--r);box-shadow:var(--shadow)}
 table{width:100%;border-collapse:collapse;background:var(--surface)}
 thead th{padding:.55rem .875rem;font-size:10.5px;font-weight:700;text-transform:uppercase;
@@ -238,14 +206,10 @@ tbody tr:hover td{background:var(--surface2)}
 .badge{display:inline-block;font-size:9.5px;padding:1px 7px;border-radius:20px;
   margin-left:5px;background:#FEF0DC;color:#7A4A08;font-weight:600}
 .pos{color:var(--teal)}.neg{color:var(--red)}
-
-/* ── PIE ──────────────────────────────────────────────────────── */
 .pie-wrap{display:flex;align-items:center;gap:1.25rem}
 .pie-legend{display:flex;flex-direction:column;gap:7px;font-size:12px}
 .pie-item{display:flex;align-items:center;gap:7px}
 .pie-dot{width:10px;height:10px;border-radius:2px;flex-shrink:0}
-
-/* ── NOMINA ─────────────────────────────────────────────────────── */
 .nom-toggle{display:flex;align-items:center;gap:.5rem;padding:.5rem .75rem;
   background:var(--surface2);border:1.5px solid var(--border);border-radius:var(--r-sm);
   cursor:pointer;font-size:12.5px;font-weight:500;color:var(--navy);width:100%;
@@ -259,7 +223,6 @@ tbody tr:hover td{background:var(--surface2)}
 .nom-sec-title{font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.07em;color:var(--navy);margin-bottom:.5rem}
 .nom-total{display:flex;justify-content:space-between;padding:.5rem .875rem;background:#D0DCF5;font-size:12.5px;font-weight:600}
 .nom-liq{display:flex;justify-content:space-between;padding:.625rem .875rem;background:var(--navy);color:#fff;font-size:13px;font-weight:700}
-/* ── TAX CARD ─────────────────────────────────────────────────────── */
 .tax-grid{display:grid;grid-template-columns:1fr 1fr;gap:1rem}
 @media(max-width:560px){.tax-grid{grid-template-columns:1fr}}
 .tax-block{background:var(--surface2);border-radius:var(--r-sm);padding:.875rem;border:1px solid var(--border)}
@@ -269,13 +232,11 @@ tbody tr:hover td{background:var(--surface2)}
 .tax-row .lbl{color:var(--muted)}
 .proj-tax-box{background:#FEF5E0;border:1.5px solid #E0C060;border-radius:var(--r-sm);padding:.875rem;margin-top:.875rem}
 .proj-tax-title{font-size:10.5px;text-transform:uppercase;letter-spacing:.06em;font-weight:700;color:var(--amber);margin-bottom:.5rem}
-/* ── FUND FISCAL ──────────────────────────────────────────────────── */
 .fund-fiscal{background:#F0F6FF;border-top:.5px solid #C0D0EC;font-size:11.5px;padding:.5rem 1rem;display:grid;grid-template-columns:repeat(5,1fr);gap:.5rem}
 .fund-fiscal-item{display:flex;flex-direction:column;gap:2px}
 .fund-fiscal-item .fi-lbl{font-size:10px;color:var(--muted)}
 .fund-fiscal-item .fi-val{font-weight:600}
 .gain-pos{color:var(--teal)}.gain-neg{color:var(--red)}
-/* ── GASTOS ───────────────────────────────────────────────────────── */
 .gasto-subsec{margin-bottom:.875rem}
 .gasto-subsec-title{font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;
   color:var(--muted);margin-bottom:.5rem;display:flex;align-items:center;justify-content:space-between}
@@ -311,14 +272,12 @@ tbody tr:hover td{background:var(--surface2)}
 .cat-otro{background:#F0F0F0;color:#5A5A5A}
 .gasto-item-name{flex:1;font-size:12.5px;font-weight:500}
 .gasto-item-amt{font-size:13px;font-weight:700;color:var(--red)}
-/* ── RENDIMIENTO ──────────────────────────────────────────────────── */
 .rend-panel{background:#E8F5E0;border:1.5px solid #A0C878;border-radius:var(--r-sm);
   padding:.625rem .875rem;margin-top:-4px;border-radius:0 0 var(--r-sm) var(--r-sm);display:none}
 .rend-panel.open{display:block}
 .rend-panel-title{font-size:10.5px;font-weight:700;color:var(--teal);margin-bottom:.5rem}
 .rend-calc{padding:.4rem .75rem;background:#fff;border-radius:var(--r-xs);
   border:1px solid #A0C878;font-size:12px;margin-top:.5rem;display:flex;gap:1.5rem;flex-wrap:wrap}
-/* ── VISTA MES ─────────────────────────────────────────────────────── */
 .vista-selector{display:flex;align-items:center;gap:.75rem;margin-bottom:1.25rem;flex-wrap:wrap}
 .vista-selector label{font-size:12px;font-weight:500;color:var(--muted)}
 .vista-selector select{padding:.45rem .75rem;border:1.5px solid var(--border);border-radius:var(--r-sm);
@@ -351,7 +310,6 @@ tbody tr:hover td{background:var(--surface2)}
   box-shadow:var(--shadow);text-align:center}
 .vista-sum-lbl{font-size:10.5px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);margin-bottom:.25rem}
 .vista-sum-val{font-size:18px;font-weight:700}
-/* ── TX LIST (entrada mes income) ──────────────────────────────────── */
 .tx-list{display:flex;flex-direction:column;gap:5px;margin-bottom:.5rem}
 .tx-item{display:flex;align-items:center;gap:.5rem;padding:.45rem .75rem;
   background:var(--surface2);border-radius:var(--r-xs);border:.5px solid var(--border)}
@@ -365,19 +323,16 @@ tbody tr:hover td{background:var(--surface2)}
 .tx-desc{flex:1;font-size:12.5px;font-weight:500}
 .tx-amt{font-size:13px;font-weight:700;color:var(--teal)}
 .tx-sub{font-size:10px;color:var(--muted);margin-left:4px}
-/* ── GASTOS DASHBOARD ─────────────────────────────────────────────── */
 .gastos-summary{display:grid;grid-template-columns:repeat(3,1fr);gap:.75rem;margin-bottom:.875rem}
 @media(max-width:480px){.gastos-summary{grid-template-columns:1fr 1fr}}
 .gastos-kpi{background:var(--surface2);border-radius:var(--r-sm);padding:.625rem .875rem;border:.5px solid var(--border)}
 .gastos-kpi-lbl{font-size:10px;text-transform:uppercase;letter-spacing:.05em;font-weight:600;color:var(--muted);margin-bottom:3px}
 .gastos-kpi-val{font-size:16px;font-weight:700;color:var(--red)}
 .gastos-kpi-sub{font-size:10.5px;color:var(--faint);margin-top:2px}
-/* ── TOAST ────────────────────────────────────────────────────── */
 #toast{position:fixed;bottom:1.5rem;left:50%;transform:translateX(-50%) translateY(80px);
   background:#0F1923;color:#fff;padding:.5rem 1.25rem;border-radius:20px;
   font-size:12.5px;transition:transform .3s;z-index:999;pointer-events:none;white-space:nowrap}
 #toast.show{transform:translateX(-50%) translateY(0)}
-
 @media(max-width:480px){main{padding:.875rem} .hdr-pat{font-size:17px} header{padding:.7rem 1rem}}
 .an-scope{cursor:pointer}.an-scope.active{background:var(--navy);color:#fff;border-color:var(--navy)}
 .evol-mode-btn{cursor:pointer}.evol-mode-btn.active{background:var(--navy);color:#fff;border-color:var(--navy)}
@@ -385,7 +340,6 @@ tbody tr:hover td{background:var(--surface2)}
 .fondo-mode-btn{cursor:pointer}.fondo-mode-btn.active{background:var(--navy);color:#fff;border-color:var(--navy)}
 .fondo-pill{cursor:pointer}.fondo-pill.active{background:var(--navy);color:#fff;border-color:var(--navy)}
 .puesto-mode-btn,.puesto-per-btn{cursor:pointer}.puesto-mode-btn.active,.puesto-per-btn.active{background:var(--navy);color:#fff;border-color:var(--navy)}
-/* ═══ MEJORAS ESTÉTICAS v72 ═══ */
 .topbar{position:sticky;top:0;z-index:200;box-shadow:0 2px 10px rgba(0,0,0,.06)}
 header{position:static !important;top:auto !important;box-shadow:none}
 nav{position:static !important;top:auto !important;border-bottom:1px solid var(--border)}
@@ -426,9 +380,6 @@ body.dark .cat-salud{background:hsl(160,30%,24%);color:hsl(160,60%,76%);border-c
 body.dark .cat-suministros{background:hsl(182,30%,24%);color:hsl(182,60%,76%);border-color:hsl(182,28%,32%)}
 body.dark .cat-agua{background:hsl(200,30%,24%);color:hsl(200,60%,76%);border-color:hsl(200,28%,32%)}
 body.dark .cat-otro{background:hsl(215,12%,26%);color:hsl(215,15%,78%);border-color:hsl(215,12%,34%)}
-/* ═══════════ REDISEÑO INTEGRAL v73 ═══════════ */
-
-/* ── Tokens refinados ── */
 :root{
   --r:12px;--r-sm:9px;--r-xs:6px;
   --shadow:0 1px 2px rgba(15,25,35,.05),0 2px 8px rgba(15,25,35,.05);
@@ -436,32 +387,22 @@ body.dark .cat-otro{background:hsl(215,12%,26%);color:hsl(215,15%,78%);border-co
   --ring:0 0 0 3px color-mix(in srgb,var(--navy) 22%,transparent);
 }
 body{-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility;letter-spacing:-.005em}
-
-/* Numeración tabular en todo lo que sean cifras (alineación financiera) */
 .kpi-val,.kpi-sub,.gastos-kpi-val,.gastos-kpi-sub,.vista-sum-val,.vista-tx-amt,
 .vista-row .val,.tx-amt,.tx-sub,tbody td,.hdr-pat,.gasto-item-amt,.mono,
 .an-blocks td,.an-blocks th{font-variant-numeric:tabular-nums;font-feature-settings:"tnum" 1}
-
-/* ── Header ── */
 header{padding:.85rem 1.5rem}
 .logo{font-size:15px;font-weight:600;letter-spacing:-.02em}
 .hdr-pat{font-size:22px;font-weight:700;letter-spacing:-.03em}
 .hdr-lbl{font-size:9.5px;opacity:.6}
-
-/* ── Nav / pestañas ── */
 nav{padding:0 1.25rem;gap:.15rem}
 .nbtn{padding:.7rem 1rem;font-size:13px;font-weight:500;border-radius:9px 9px 0 0}
 .nbtn svg{opacity:.85}
 .nbtn.active{font-weight:600}
-
-/* ── Cards ── */
 .card{border-radius:var(--r);padding:1.15rem 1.3rem;margin-bottom:1.15rem;
   border:1px solid var(--border);box-shadow:var(--shadow)}
 .card:hover{box-shadow:var(--shadow-lg)}
 .card-hdr{margin-bottom:1rem;padding-bottom:.7rem;border-bottom:1px solid var(--border)}
 .card-title{font-size:14px;font-weight:600;letter-spacing:-.01em}
-
-/* ── KPIs ── */
 .kpi-grid{gap:.7rem}
 .kpi{border-radius:var(--r-sm);padding:.9rem 1.05rem;border-left:3px solid var(--border);
   border-top:1px solid var(--border);border-right:1px solid var(--border);border-bottom:1px solid var(--border);
@@ -470,8 +411,6 @@ nav{padding:0 1.25rem;gap:.15rem}
 .kpi-lbl{font-size:9.5px;letter-spacing:.07em;color:var(--muted);font-weight:600}
 .kpi-val{font-size:19px;font-weight:700;letter-spacing:-.025em}
 .kpi-sub{font-size:11px;margin-top:.3rem}
-
-/* ── Tablas: zebra + hairlines suaves ── */
 table{background:transparent}
 thead th{padding:.5rem .9rem;font-size:10px;letter-spacing:.06em;color:var(--faint);
   background:transparent;border-bottom:1.5px solid var(--border)}
@@ -479,8 +418,6 @@ tbody td{padding:.5rem .9rem;border-bottom:1px solid color-mix(in srgb,var(--bor
 tbody tr:nth-child(even) td{background:color-mix(in srgb,var(--surface2) 55%,transparent)}
 tbody tr:hover td{background:color-mix(in srgb,var(--navy) 6%,transparent)}
 tbody tr:last-child td{border-bottom:none}
-
-/* ── Botones: familia unificada ── */
 .btn-sm,.btn-xs,.btn-cancel{border:1px solid var(--border);background:var(--surface);
   color:var(--muted);border-radius:var(--r-xs);font-family:inherit;font-weight:500;
   transition:background .15s,border-color .15s,color .15s,box-shadow .15s;cursor:pointer}
@@ -497,28 +434,18 @@ tbody tr:last-child td{border-bottom:none}
 .btn-add{border-radius:var(--r-sm);border:1px dashed var(--border);transition:all .15s}
 .btn-add:hover{border-style:solid;border-color:var(--navy);color:var(--navy);background:var(--surface2)}
 .sc-btn{border-radius:20px;font-weight:500;transition:all .15s}
-
-/* ── Inputs / selects: foco con anillo ── */
 .fld input,.fld select,.dyn-row input[type=number],.vista-selector select,
 input[type=text],input[type=number],input[type=date],select,textarea{
   border:1px solid var(--border);border-radius:var(--r-xs);background:var(--surface);
   color:var(--text);font-family:inherit;transition:border-color .15s,box-shadow .15s}
 .fld input:focus,.fld select:focus,.dyn-row input[type=number]:focus,.vista-selector select:focus,
 input:focus,select:focus,textarea:focus{outline:none;border-color:var(--navy);box-shadow:var(--ring)}
-
-/* ── Add-panel: de azul hardcodeado a token ── */
 .add-panel{background:var(--surface2);border:1px solid var(--border);border-radius:var(--r-sm)}
 .add-panel-title{color:var(--navy)}
-
-/* ── Colapsables / cabeceras suaves ── */
 .coll-head{background:var(--surface2);border-radius:var(--r-xs)}
 .coll-head:hover{background:color-mix(in srgb,var(--navy) 7%,var(--surface2))}
-
-/* ── Badges neutros por token ── */
 .badge{background:color-mix(in srgb,var(--amber) 16%,var(--surface));color:var(--amber);
   border:1px solid color-mix(in srgb,var(--amber) 25%,transparent);border-radius:20px;font-size:9.5px}
-
-/* ── Consultas (vista): bordes por token, filas pulidas ── */
 .vista-block{border:1px solid var(--border);border-radius:0 0 var(--r-sm) var(--r-sm)}
 .vista-section-title{color:var(--muted)}
 .vista-row{padding:.4rem .9rem;border-bottom:1px solid color-mix(in srgb,var(--border) 55%,transparent)}
@@ -528,48 +455,24 @@ input:focus,select:focus,textarea:focus{outline:none;border-color:var(--navy);bo
 .vista-tx-row:hover{background:color-mix(in srgb,var(--navy) 5%,transparent)}
 .vista-sum-card{border:1px solid var(--border);border-radius:var(--r-sm);box-shadow:var(--shadow)}
 .vista-sum-val{letter-spacing:-.02em}
-
-/* ── tx-item (ingresos/lista) ── */
 .tx-item{border:1px solid var(--border);border-radius:var(--r-xs);transition:border-color .15s,background .15s}
 .tx-item:hover{border-color:var(--navy);background:color-mix(in srgb,var(--navy) 4%,transparent)}
-
-/* ── gastos-kpi ── */
 .gastos-kpi{border:1px solid var(--border);border-radius:var(--r-sm)}
 .gastos-kpi-val{letter-spacing:-.02em}
-
-/* ── Chips coherentes ── */
 .gasto-item-cat,.vista-tx-cat,.tx-cat{font-weight:600;letter-spacing:.01em}
-
-/* ── Foco accesible general ── */
 :focus-visible{outline:2px solid var(--navy);outline-offset:2px}
 button:focus-visible,.nbtn:focus-visible{outline-offset:-2px}
-
-/* ── Scrollbars sutiles ── */
 *::-webkit-scrollbar{width:10px;height:10px}
 *::-webkit-scrollbar-thumb{background:color-mix(in srgb,var(--muted) 35%,transparent);border-radius:20px;border:2px solid transparent;background-clip:padding-box}
 *::-webkit-scrollbar-thumb:hover{background:color-mix(in srgb,var(--muted) 55%,transparent);background-clip:padding-box}
 *::-webkit-scrollbar-track{background:transparent}
-
-/* ── Transiciones de modo ── */
 body,.card,.kpi,.btn-sm,.btn-xs,input,select{transition-property:background,border-color,color,box-shadow}
-
-/* Guarda: la card navy Rentabilidad por bloque no lleva zebra ni hover */
 #an-bl-tabs .btn-xs{background:rgba(255,255,255,.10);border-color:rgba(255,255,255,.28);color:rgba(255,255,255,.85)}
 #an-bl-tabs .btn-xs.active{background:#fff;border-color:#fff;color:#0B3D91;font-weight:700}
 #an-blocks table tr td,#an-blocks table tr:nth-child(even) td,#an-blocks table tr:hover td{background:transparent !important}
 #an-blocks table td{border-bottom:none}
-
-/* ══ v94 — MÓVIL: sin scroll horizontal de página ══════════════════ */
-/* v115 · Esto era overflow-x:hidden y llevaba versiones rompiendo la barra
-   superior sin que se notara el porqué: con overflow-x:hidden el navegador
-   convierte <html> y <body> en contenedores de scroll, y position:sticky deja
-   de tener a qué agarrarse. La barra tenía position:sticky puesto y aun así se
-   iba con el scroll. overflow-x:clip recorta igual pero NO crea contenedor de
-   scroll, así que la barra vuelve a quedarse fija. */
 html,body{max-width:100%;overflow-x:clip}
 @supports not (overflow-x:clip){ html,body{overflow-x:hidden} }
-/* La barra se encoge al bajar: las pestañas siempre a la vista sin comerse
-   media pantalla en el iPad. */
 .topbar{transition:box-shadow .18s}
 .topbar.compacta header{padding-top:.35rem;padding-bottom:.35rem}
 .topbar.compacta .logo{font-size:13px}
@@ -578,15 +481,12 @@ html,body{max-width:100%;overflow-x:clip}
 .topbar.compacta{box-shadow:0 2px 12px rgba(0,0,0,.13)}
 header{transition:padding .16s}
 .logo,.hdr-pat{transition:font-size .16s}
-/* nav deslizable en horizontal en vez de recortado */
 nav{overflow-x:auto;overflow-y:hidden;scrollbar-width:none;-webkit-overflow-scrolling:touch}
 nav::-webkit-scrollbar{display:none}
 .nbtn{flex:0 0 auto;white-space:nowrap}
-/* toda tabla vive dentro de su propio contenedor deslizable */
 .tbl-scroll{width:100%;overflow-x:auto;-webkit-overflow-scrolling:touch}
 .tbl-scroll>table{min-width:100%}
 .tbl-scroll::-webkit-scrollbar{height:6px}
-/* sombra que avisa de que queda tabla a la derecha */
 .tbl-scroll.is-scrollable{
   background-image:linear-gradient(to right,transparent,transparent),
     linear-gradient(to left,color-mix(in srgb,var(--text) 12%,transparent),transparent);
@@ -603,13 +503,9 @@ nav::-webkit-scrollbar{display:none}
   .kpi-grid{grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:8px}
   .detail-table th,.detail-table td{padding:.5rem .6rem;white-space:nowrap}
   .proj-table th,.proj-table td{white-space:nowrap}
-  /* objetivos táctiles algo mayores */
   button,.btn-sm,.btn-xs{min-height:32px}
-  input,select{font-size:16px} /* evita el zoom automático de iOS al enfocar */
+  input,select{font-size:16px} 
 }
-/* v169 · En el iPad (pantalla táctil, sea cual sea su ancho): botones que se
-   aciertan con el dedo, campos que no hacen zoom al tocarlos y la letra más
-   pequeña, legible. */
 @media (pointer:coarse){
   button,.btn-sm,.btn-xs,.nbtn,select{min-height:40px}
   .btn-xs{padding:6px 11px;font-size:12.5px}
@@ -619,17 +515,15 @@ nav::-webkit-scrollbar{display:none}
   input[type=checkbox],input[type=radio]{width:20px;height:20px;vertical-align:middle}
   .kpi-sub,.tx-date,.vista-tx-date,.gastos-kpi-sub,thead th{font-size:12px}
 }
-/* v169 · los enlaces dentro de un texto se distinguen por algo más que el color */
 .card p a,.card li a,.card span a,.card div>a[href="#"]{text-decoration:underline;text-underline-offset:2px}
 </style>
 </head>
 <body>
-<!-- v172 · la app de siempre queda congelada: sigue funcionando con los mismos datos, pero lo nuevo va en la nueva -->
 <div style="background:#FFF4D6;color:#5A4500;padding:8px 14px;font-size:13px;line-height:1.4;text-align:center">Esta es la app de siempre y ya no recibe cambios. Las copias cifradas, el plan de pensiones y lo nuevo están en la <a href="./nueva.html" style="color:inherit;font-weight:600">versión nueva</a>. Sus copias de seguridad salen sin cifrar: hazlas desde la nueva.</div>
 <div class="topbar">
 <header>
   <div>
-    <div class="logo">Disfruta la Vida <small>· Patrimonio · v174 · <a href="./nueva.html" style="color:inherit">versión nueva</a></small></div>
+    <div class="logo">Disfruta la Vida <small>· Patrimonio · v175 · <a href="./nueva.html" style="color:inherit">versión nueva</a></small></div>
     <div style="font-size:10px;opacity:.85;margin-top:2px" id="hdr-date"></div>
   </div>
   <div class="hdr-right">
@@ -638,7 +532,6 @@ nav::-webkit-scrollbar{display:none}
     <div class="hdr-lbl" id="hdr-pat-total" style="margin-top:2px"></div>
   </div>
 </header>
-
 <nav>
   <button class="nbtn active" onclick="setTab('dash')" id="tab-dash">
     <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>
@@ -673,12 +566,9 @@ nav::-webkit-scrollbar{display:none}
     Puestos
   </button>
 </nav>
-</div><!-- /topbar -->
-
+</div>
 <main>
-<!-- ══ DASHBOARD ══════════════════════════════════════════════════════ -->
 <div id="panel-dash" class="panel active">
-
   <div id="backup-card" style="display:flex;align-items:center;justify-content:space-between;margin-bottom:.625rem;flex-wrap:wrap;gap:.5rem;padding:.625rem .75rem;background:#EBF0FA;border-radius:var(--r-sm)">
     <div style="font-size:11.5px;color:var(--navy)">
       💾 <strong>Copia de seguridad</strong> <span id="backup-reminder"></span>
@@ -691,10 +581,7 @@ nav::-webkit-scrollbar{display:none}
       <input type="file" id="merge-file" accept=".json,application/json" style="display:none" onchange="mergeData(event)">
     </div>
   </div>
-
-  <!-- v169 · falta tu nombre: sin él no se reconocen las transferencias a ti mismo -->
   <div id="titular-banner" role="alert" style="display:none;align-items:center;justify-content:space-between;gap:.5rem;flex-wrap:wrap;margin-bottom:.625rem;padding:.55rem .75rem;background:#FFF6E0;border:1px solid #E8C97A;border-radius:var(--r-sm)"></div>
-  <!-- ══ v94 · REVISIÓN DE DATOS ═══════════════════════════════════ -->
   <div id="personal-banner" style="display:none;align-items:center;justify-content:space-between;gap:.5rem;flex-wrap:wrap;margin-bottom:.625rem;padding:.55rem .75rem;background:#FFF6E0;border:1px solid #E8C97A;border-radius:var(--r-sm)"></div>
   <input type="file" id="personal-file" accept=".json,application/json" style="display:none" onchange="importPersonalFile(event)">
   <div id="undo-bar" style="display:none;align-items:center;justify-content:space-between;gap:.5rem;flex-wrap:wrap;margin-bottom:.625rem;padding:.55rem .75rem;background:#FFF6E0;border:1px solid #E8C97A;border-radius:var(--r-sm)">
@@ -708,22 +595,12 @@ nav::-webkit-scrollbar{display:none}
     </div>
     <div id="diag-body" style="display:none;margin-top:.6rem"></div>
   </div>
-  <!-- v134 · La ficha de sincronía se retiró: con el método de un solo archivo
-       en la carpeta —restaurar al empezar, generar al terminar— la fusión a tres
-       bandas sobraba y era la parte más difícil de explicar. El motor sigue en el
-       código por si algún día hace falta; lo que se ha quitado es la pantalla. -->
-
   <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:.75rem;flex-wrap:wrap;gap:.5rem">
     <div style="font-size:12px;font-weight:600;color:var(--muted)" id="dash-period-label"></div>
   </div>
-
   <div class="kpi-grid" id="kpi-grid"></div>
   <div id="kpi-details"></div>
-
 <style>
-/* v111 · Tres columnas en vez de cinco: la fecha va debajo del nombre y la
-   diferencia debajo de tu cifra. Así cabe en un móvil sin desplazamiento
-   lateral, que es donde antes se perdían de vista los nombres. */
 #cuadre-body table{width:100%}
 #cuadre-body table td:first-child{max-width:none}
 #cuadre-body input{border:1px solid var(--border);border-radius:4px;background:var(--surface);color:var(--text)}
@@ -731,12 +608,9 @@ nav::-webkit-scrollbar{display:none}
   #cuadre-body table{font-size:10.5px}
   #cuadre-body .detail-table td,#cuadre-body .detail-table th{padding:.45rem .3rem}
   #cuadre-body input{width:56px!important;font-size:10.5px;padding:1px 2px}
-  /* reparto fijo: el nombre parte en dos líneas antes que empujar la tabla */
   #cuadre-body .detail-table{table-layout:fixed}
   #cuadre-body col.cq-v{width:78px}
   #cuadre-body col.cq-t{width:76px}
-  /* la regla global de móvil pone nowrap en toda .detail-table; aquí no
-     interesa: preferimos que el nombre baje de línea a que empuje la tabla */
   #cuadre-body .detail-table td:first-child{overflow-wrap:anywhere;white-space:normal}
   #cuadre-body .cq-d{white-space:normal;font-size:9px!important}
 }
@@ -750,7 +624,6 @@ nav::-webkit-scrollbar{display:none}
     </div>
     <div id="cuadre-body"></div>
   </div>
-
   <div class="card">
     <div class="card-hdr">
       <div>
@@ -791,7 +664,6 @@ nav::-webkit-scrollbar{display:none}
       <canvas id="cPat" role="img" aria-label="Gráfico patrimonial 2019-2045">Evolución patrimonial.</canvas>
     </div>
   </div>
-
   <div class="card">
     <div class="card-hdr"><div class="card-title">¿De dónde viene tu patrimonio?</div>
       <div style="font-size:11px;color:var(--muted)">descompón el cambio de patrimonio de un periodo: ahorro puro, revalorización de fondos y ganancias en acciones</div>
@@ -815,7 +687,6 @@ nav::-webkit-scrollbar{display:none}
     </div>
     <div id="pb-note" style="font-size:11.5px;color:var(--muted);margin-top:.5rem"></div>
   </div>
-
   <div class="two-col">
     <div class="card" style="margin-bottom:0">
       <div class="card-hdr"><div class="card-title">Ingresos vs gastos — últimos 18 meses</div></div>
@@ -833,7 +704,6 @@ nav::-webkit-scrollbar{display:none}
       </div>
     </div>
   </div>
-
   <div class="card">
     <div class="card-hdr"><div class="card-title" id="proj-esc-title">Proyección por escenario (hasta jubilación)</div></div>
     <div style="overflow-x:auto">
@@ -845,7 +715,6 @@ nav::-webkit-scrollbar{display:none}
       Proyección: pat₀×(1+r)ⁿ + ahorro_mensual×[(1+r)ⁿ−1]/r · Basado en ahorro medio de los últimos 24 meses.
     </p>
   </div>
-
   <div class="card" id="card-impuestos">
     <div class="card-hdr">
       <div class="card-title">Impuestos</div>
@@ -855,7 +724,6 @@ nav::-webkit-scrollbar{display:none}
     <div class="proj-tax-box" id="tax-proj-box"></div>
     <div id="loss-comp-box" style="margin-top:.75rem"></div>
   </div>
-
   <div class="card" id="card-rentab">
     <div class="card-hdr" style="cursor:pointer" onclick="toggleRentab()">
       <div class="card-title">Rentabilidad anualizada (TIR / XIRR)</div>
@@ -866,12 +734,10 @@ nav::-webkit-scrollbar{display:none}
       <div id="rentab-box"></div>
     </div>
   </div>
-
   <div class="card" id="card-fiscal">
     <div class="card-hdr"><div class="card-title">Calendario fiscal</div></div>
     <div id="fiscal-box"></div>
   </div>
-
   <div class="card" id="card-gastos">
     <div class="card-hdr">
       <div class="card-title">Análisis de gastos</div>
@@ -896,8 +762,6 @@ nav::-webkit-scrollbar{display:none}
     <div id="gastos-detalle" style="margin-top:.875rem"></div>
   </div>
 </div>
-
-<!-- ══ ENTRADA MES ════════════════════════════════════════════════════ -->
 <div id="panel-entrada" class="panel">
 <div class="card" style="background:#EBF0FA">
   <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:.5rem">
@@ -932,8 +796,6 @@ nav::-webkit-scrollbar{display:none}
     </div>
   </div>
 </div>
-
-<!-- ══ v97 · DEGIRO ═════════════════════════════════════════════════ -->
 <div class="card" id="degiro-card">
   <div class="card-hdr"><div class="card-title">📥 Posiciones del bróker (DEGIRO · XTB)</div></div>
   <div id="degiro-body"></div>
@@ -950,8 +812,6 @@ nav::-webkit-scrollbar{display:none}
     <span style="font-size:10.5px;color:var(--muted);margin-left:.4rem">verás qué cambia antes de aplicar nada</span>
   </div>
 </div>
-
-<!-- ══ v94 · GASTOS SIN CLASIFICAR ═══════════════════════════════════ -->
 <div class="card" id="recat-card">
   <div class="card-hdr">
     <div class="card-title" style="cursor:pointer" onclick="toggleRecat()">
@@ -966,15 +826,11 @@ nav::-webkit-scrollbar{display:none}
 </div>
 <div class="card">
 <form id="form-main" onsubmit="event.preventDefault();return false;">
-
-<!-- No hay selección de mes: cada dato se anota con su propia fecha -->
 <input type="hidden" id="fy" value="2026">
 <input type="hidden" id="fm" value="1">
 <div style="padding:.75rem 1rem;background:#EBF0FA;border-radius:var(--r-sm);font-size:12px;color:var(--navy);margin-bottom:1rem">
   📅 Cada dato se guarda con su propia fecha. Rellena la fecha en cada apunte que anotes.
 </div>
-
-<!-- Compensaciones / reembolsos -->
 <div class="fsec">
   <div style="border:1px solid var(--line);border-radius:10px;padding:.7rem .85rem;background:var(--surface)">
     <div style="font-weight:600;font-size:14px;margin-bottom:.15rem">Compensaciones / reembolsos (Bizum)</div>
@@ -984,22 +840,16 @@ nav::-webkit-scrollbar{display:none}
     <div id="reemb-list" style="display:none"></div>
   </div>
 </div>
-
-<!-- Ingresos -->
 <div class="fsec">
   <div id="income-summary" style="margin-bottom:.375rem"></div>
   <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:.375rem">
     <button type="button" class="btn-xs" onclick="toggleIncomeSection()" id="toggle-income-btn"
       style="border-color:var(--teal);color:var(--teal)">▸ Ver / añadir ingresos</button>
   </div>
-
   <div id="income-content" style="display:none">
-  <!-- Transaction list -->
   <div class="tx-list" id="tx-ing-list">
     <p style="font-size:11.5px;color:var(--faint);padding:.25rem 0">Sin ingresos introducidos aún.</p>
   </div>
-
-  <!-- Add income panel -->
   <div class="add-panel open" id="add-ing-panel" style="margin-bottom:.5rem">
     <div class="add-panel-row" style="align-items:flex-end;gap:.5rem">
       <div class="fld" style="min-width:105px;flex:0 0 auto"><label>Fecha</label>
@@ -1023,7 +873,6 @@ nav::-webkit-scrollbar{display:none}
           onclick="addIngTx()">+ Añadir</button>
       </div>
     </div>
-    <!-- Nómina breakdown toggle -->
     <div style="margin-top:.5rem">
       <button type="button" class="nom-toggle" id="nom-toggle-btn" onclick="toggleNomina()"
         style="font-size:11.5px;padding:.4rem .75rem">
@@ -1067,15 +916,11 @@ nav::-webkit-scrollbar{display:none}
       </div>
     </div>
   </div>
-  </div><!-- /income-content -->
-
-  <!-- Hidden fields for backward compat -->
+  </div>
   <input type="hidden" id="fi-nom" value="0">
   <input type="hidden" id="fi-ipt" value="0">
   <input type="hidden" id="fi-otros" value="0">
 </div>
-
-<!-- Cuentas bancarias -->
 <div class="fsec">
   <div class="fsec-title">
     Liquidez — cuentas bancarias
@@ -1093,8 +938,6 @@ nav::-webkit-scrollbar{display:none}
     </div>
   </div>
 </div>
-
-<!-- Fondos -->
 <div class="fsec">
   <div class="fsec-title">
     Fondos de inversión
@@ -1104,7 +947,7 @@ nav::-webkit-scrollbar{display:none}
   <div class="add-panel" id="add-fund">
     <div class="add-panel-title">Nuevo fondo</div>
     <div class="add-panel-row">
-      <div class="fld"><label>Nombre del fondo</label><input type="text" id="new-fund-name" placeholder="Ej: Azvalor Internacional"></div>
+      <div class="fld"><label>Nombre del fondo</label><input type="text" id="new-fund-name" placeholder="Como sale en la ficha del fondo"></div>
       <div class="fld"><label>Aportación inicial (€)</label><input type="number" id="new-fund-invested" placeholder="0" step="0.01"></div>
       <div class="fld"><label>Fecha</label><input type="date" id="new-fund-date"></div>
       <div class="add-panel-btns">
@@ -1114,8 +957,6 @@ nav::-webkit-scrollbar{display:none}
     </div>
   </div>
 </div>
-
-<!-- Acciones — solo operaciones -->
 <div class="fsec">
   <div class="fsec-title">
     Acciones — operaciones
@@ -1131,16 +972,12 @@ nav::-webkit-scrollbar{display:none}
     Registra cada operación con su fecha. Las posiciones en vigor aparecen automáticamente en el Dashboard.
     <br><strong style="color:var(--navy)">Importar cartera del bróker</strong>: vale el CSV "Portfolio" de DEGIRO y vale el extracto de XTB (el .zip tal cual, o el .xlsx de dentro). Actualiza de golpe el valor de tus acciones y la liquidez del bróker; empareja por ISIN (o por nombre, en XTB, que no da ISIN), te enseña qué va a cambiar antes de tocar nada, y fecha la valoración con la del archivo, no con la de hoy.
   </p>
-
-  <!-- OPEN POSITIONS: always-visible summary + collapsible detail -->
   <div id="stock-open-summary" style="margin-bottom:.375rem"></div>
   <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:.375rem">
     <button type="button" class="btn-xs" onclick="toggleStockSection('open')" id="toggle-open-btn"
       style="border-color:var(--navy);color:var(--navy)">▸ Ver posiciones abiertas y valores</button>
   </div>
   <div id="stock-positions" style="margin-bottom:.75rem;display:none"></div>
-
-  <!-- REGISTERED MOVEMENTS: collapsible -->
   <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:.375rem">
     <button type="button" class="btn-xs" onclick="toggleStockSection('movs')" id="toggle-movs-btn"
       style="border-color:var(--muted);color:var(--muted)">▸ Ver movimientos registrados</button>
@@ -1155,16 +992,12 @@ nav::-webkit-scrollbar{display:none}
     </div>
     <div id="stock-tx-list"></div>
   </div>
-
-  <!-- CLOSED POSITIONS: always-visible summary + collapsible detail -->
   <div id="stock-closed-summary" style="margin-bottom:.375rem"></div>
   <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:.375rem">
     <button type="button" class="btn-xs" onclick="toggleStockSection('closed')" id="toggle-closed-btn"
       style="border-color:var(--amber);color:var(--amber)">▸ Ver operaciones cerradas</button>
   </div>
   <div id="stock-closed-list" style="margin-bottom:.625rem;display:none"></div>
-
-  <!-- BROKER LIQUIDITY: cash in the broker, counts as CASH -->
   <div id="broker-liq-summary" style="margin:.5rem 0 .375rem"></div>
   <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:.375rem">
     <button type="button" class="btn-xs" onclick="toggleStockSection('broker')" id="toggle-broker-btn"
@@ -1183,13 +1016,11 @@ nav::-webkit-scrollbar{display:none}
     </div>
   </div>
   <div id="broker-liq-list" style="margin-bottom:.625rem;display:none"></div>
-
-  <!-- COMPRA panel -->
   <div class="add-panel" id="stock-op-buy">
     <div class="add-panel-title" style="color:var(--teal)">📈 Registrar compra</div>
     <div class="add-panel-row">
       <div class="fld"><label>Empresa / Ticker</label>
-        <input type="text" id="ns-name" placeholder="Ej: LVMH, Porsche AG"></div>
+        <input type="text" id="ns-name" placeholder="El nombre de la empresa"></div>
       <div class="fld"><label>Fecha</label>
         <input type="date" id="ns-date"></div>
       <div class="fld"><label>Nº acciones</label>
@@ -1231,8 +1062,6 @@ nav::-webkit-scrollbar{display:none}
       <button type="button" class="btn-xs" onclick="openStockOp(null)">Cancelar</button>
     </div>
   </div>
-
-  <!-- VENTA panel -->
   <div class="add-panel" id="stock-op-sell">
     <div class="add-panel-title" style="color:var(--red)">📉 Registrar venta</div>
     <div class="add-panel-row">
@@ -1279,11 +1108,7 @@ nav::-webkit-scrollbar{display:none}
       </label>
     </div>
   </div>
-  <!-- Datalist for autocomplete -->
-
 </div>
-
-<!-- Deudas -->
 <div class="fsec">
   <div class="fsec-title">
     Deuda viva
@@ -1302,12 +1127,8 @@ nav::-webkit-scrollbar{display:none}
     </div>
   </div>
 </div>
-
-<!-- GASTOS -->
 <div class="fsec">
   <div class="fsec-title">Gastos del mes</div>
-
-  <!-- Fijos -->
   <div class="gasto-subsec">
     <div class="gasto-subsec-title">
       Gastos fijos
@@ -1335,8 +1156,6 @@ nav::-webkit-scrollbar{display:none}
       </div>
     </div>
   </div>
-
-  <!-- Estructurales no regulares -->
   <div class="gasto-subsec">
     <div class="gasto-subsec-title">
       Estructurales no regulares
@@ -1375,8 +1194,6 @@ nav::-webkit-scrollbar{display:none}
       </div>
     </div>
   </div>
-
-  <!-- Ocio / consumo -->
   <div class="gasto-subsec">
     <div class="gasto-subsec-title">
       Ocio y consumo
@@ -1409,15 +1226,12 @@ nav::-webkit-scrollbar{display:none}
       </div>
     </div>
   </div>
-
   <div style="display:flex;justify-content:space-between;padding:.5rem .75rem;
     background:var(--surface2);border-radius:var(--r-sm);font-size:13px;font-weight:600;border:.5px solid var(--border)">
     <span>Total gastos del mes</span>
     <span class="neg" id="gasto-total-display">—</span>
   </div>
 </div>
-
-<!-- Resumen calculado -->
 <div class="sum-box" id="summary-box">
   <div class="sum-box-title">Resumen calculado automáticamente</div>
   <div class="sum-row"><span>Total ingresos</span><span id="s-ing">—</span></div>
@@ -1427,7 +1241,6 @@ nav::-webkit-scrollbar{display:none}
   <div class="sum-row"><span>Ahorro puro <small style="color:var(--faint)">(Δcash + aportaciones)</small></span><span class="pos" id="s-aho">—</span></div>
   <div class="sum-row"><span>Patrimonio financiero</span><span id="s-pat" style="color:var(--navy)">—</span></div>
 </div>
-
 <div style="padding:.875rem 1rem;background:#EBF0FA;border-radius:var(--r-sm);font-size:12px;color:var(--navy);text-align:center">
   ✓ Todos los datos se guardan automáticamente con su fecha conforme los introduces.<br>
   <span style="color:var(--muted)">No hace falta cerrar el mes — el dashboard empareja el valor más reciente de cada cosa.</span>
@@ -1435,8 +1248,6 @@ nav::-webkit-scrollbar{display:none}
 </form>
 </div>
 </div>
-
-<!-- ══ HISTÓRICO ══════════════════════════════════════════════════════ -->
 <div id="panel-hist" class="panel">
   <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:.875rem">
     <div style="font-size:13px;font-weight:600" id="hist-count"></div>
@@ -1458,7 +1269,6 @@ nav::-webkit-scrollbar{display:none}
     Datos 2019-2021: estimados (ahorro acumulado efectivo). 2022+: reales del fichero original.
   </p>
 </div>
-<!-- ══ VISTA MES ═══════════════════════════════════════════════════════ -->
 <div id="panel-vista" class="panel">
   <div class="card">
     <div class="card-hdr"><div class="card-title">Consultas por rango de fechas</div></div>
@@ -1477,8 +1287,6 @@ nav::-webkit-scrollbar{display:none}
     <div class="vista-empty">Elige un rango de fechas para ver los apuntes y sumatorios</div>
   </div>
 </div>
-
-<!-- ══ ANÁLISIS (Expectativa integrada) ═══════════════════════════════ -->
 <div id="panel-analisis" class="panel">
   <div class="card" style="background:#0B3D91;color:#fff">
     <div class="card-hdr"><div class="card-title" style="color:#fff">Rentabilidad por bloque</div>
@@ -1492,8 +1300,6 @@ nav::-webkit-scrollbar{display:none}
     </div>
     <div id="an-blocks"></div>
   </div>
-  
-  
 <style>
 #precios-body .px-m{display:none}
 @media(max-width:520px){
@@ -1574,14 +1380,7 @@ nav::-webkit-scrollbar{display:none}
     </div>
     <div id="an-compras"></div>
   </div>
-
-
-
   </div>
-  
-
-  
-  
   <div class="card">
     <div class="card-hdr"><div class="card-title">Registro de cierres</div></div>
     <div id="an-closed"></div>
@@ -1616,9 +1415,6 @@ nav::-webkit-scrollbar{display:none}
       <button type="button" class="btn-xs fondo-mode-btn" data-mode="rent" onclick="setFondoMode('rent')">% Rentabilidad</button>
     </div>
     <div style="display:flex;gap:.4rem;margin-bottom:.6rem;flex-wrap:wrap" id="fondo-sel">
-      <button type="button" class="btn-xs fondo-pill active" data-fund="cobas" onclick="toggleFondo('cobas')">Cobas</button>
-      <button type="button" class="btn-xs fondo-pill active" data-fund="magal" onclick="toggleFondo('magal')">Magallanes</button>
-      <button type="button" class="btn-xs fondo-pill active" data-fund="azvalor" onclick="toggleFondo('azvalor')">AZ Valor</button>
     </div>
     <div style="display:flex;align-items:center;gap:.35rem;margin-bottom:.6rem;flex-wrap:wrap;font-size:11px;color:var(--muted)">
       <span>Desde</span>
@@ -1630,18 +1426,12 @@ nav::-webkit-scrollbar{display:none}
       <button type="button" class="btn-xs" onclick="clearRange('fondo');renderFondos()">Todo</button>
     </div>
     <div style="position:relative;height:300px"><canvas id="fondos-chart"></canvas></div>
-    <div style="margin-top:.5rem"><button type="button" class="btn-sm" onclick="injectCobasRealHistory()">📈 Inyectar valor real histórico de Cobas en los datos</button></div>
     <div id="fondos-note" style="font-size:11px;color:var(--muted);margin-top:.4rem"></div>
   </div>
-  <!-- ══ v100 · FICHA POR FONDO ═══════════════════════════════════ -->
   <input type="file" id="nav-file" accept=".csv,.json,text/csv,application/json" style="display:none" onchange="navImportFile(event)">
   <div id="fund-cards"></div>
-
 </div>
-
-<!-- ══ AHORRO (tasa de ahorro puro + proyección) ═══════════════════════ -->
 <div id="panel-ahorro" class="panel">
-  <!-- ══ v94 · SALUD FINANCIERA ═════════════════════════════════════ -->
   <div class="card" id="salud-card">
     <div class="card-hdr"><div class="card-title">🩺 Salud financiera</div>
       <div style="font-size:11px;color:var(--muted)">cuánto aguantas, cuánto has caído, cómo evoluciona tu gasto</div>
@@ -1732,13 +1522,8 @@ nav::-webkit-scrollbar{display:none}
     <p style="font-size:11px;color:var(--muted);margin-top:.4rem">Proyección orientativa: parte de tu patrimonio de hoy, mantiene tu ahorro medio mensual <strong>hasta que te jubiles</strong> (después el capital sigue solo) y asume una rentabilidad constante. En euros de hoy, sin descontar inflación. La realidad varía.</p>
   </div>
 </div>
-
-<!-- ══ PUESTOS ══════════════════════════════════════════════════════ -->
 <div id="panel-puestos" class="panel">
 <style>
-/* v112 · En el móvil la ficha de jubilación tiene demasiadas columnas. Se
-   ocultan las que se pueden reconstruir (años de servicio, % de escala) y
-   se repiten como subtítulo en la primera celda, que siempre se ve. */
 #pension-body .jub-m{display:none}
 @media(max-width:520px){
   #pension-body .detail-table{font-size:10.5px;table-layout:fixed;width:100%}
@@ -1758,10 +1543,7 @@ nav::-webkit-scrollbar{display:none}
     </div>
     <div id="pension-body"></div>
   </div>
-
 <style>
-/* v114 · La tabla de puestos tiene diez columnas. En el móvil se ocultan las
-   que se pueden reconstruir y el grupo/nivel se repiten bajo el nombre. */
 #puestos-tabla .pu-m{display:none}
 @media(max-width:520px){
   #puestos-tabla{font-size:10px;table-layout:fixed;width:100%}
@@ -1778,7 +1560,7 @@ nav::-webkit-scrollbar{display:none}
 </style>
   <div class="card">
     <div class="card-hdr"><div class="card-title">Comparativa de puestos — tu oficina / dirección provincial</div>
-      <div style="font-size:11px;color:var(--muted)">tu compañero soltero sin hijos frente a ti, con tu IPT y tu discapacidad, los dos en neto</div>
+      <div style="font-size:11px;color:var(--muted)">un compañero soltero y sin hijos frente a ti, los dos en neto</div>
     </div>
     <div style="display:flex;gap:.4rem;margin-bottom:.6rem;flex-wrap:wrap">
       <span style="flex:1"></span>
@@ -1803,8 +1585,6 @@ nav::-webkit-scrollbar{display:none}
     <div id="bruto-real"></div>
   </div>
 </div>
-
-<!-- ══ v159 · VIVIENDA Y VEHÍCULO ═══════════════════════════════════ -->
 <div id="panel-viv" class="panel">
   <div class="card">
     <div class="card-hdr"><div class="card-title">Tus bienes</div>
@@ -1828,9 +1608,7 @@ nav::-webkit-scrollbar{display:none}
   </div>
 </div>
 </main>
-
 <div id="toast"></div>
-
 <script>/* Chart.js 4.4.1 embebido (offline) */
 /*!
  * Chart.js v4.4.1
@@ -1880,27 +1658,7 @@ break;case"<bookViews":;case"<bookViews>":;case"</bookViews>":break;case"<workbo
 }});if(w&&w.length)es(p,w,true,o.people||[])}catch(y){if(o.WTF)throw y}}function _o(e){return e.charAt(0)=="/"?e.slice(1):e}function Ao(e,r){Ue();r=r||{};yo(r);if(Ar(e,"META-INF/manifest.xml"))return po(e,r);if(Ar(e,"objectdata.xml"))return po(e,r);if(Ar(e,"Index/Document.iwa")){if(typeof Uint8Array=="undefined")throw new Error("NUMBERS file parsing requires Uint8Array support");if(typeof parse_numbers_iwa!="undefined"){if(e.FileIndex)return parse_numbers_iwa(e);var t=Ye.utils.cfb_new();Or(e).forEach(function(r){Mr(t,r,Dr(e,r))});return parse_numbers_iwa(t)}throw new Error("Unsupported NUMBERS file")}if(!Ar(e,"[Content_Types].xml")){if(Ar(e,"index.xml.gz"))throw new Error("Unsupported NUMBERS 08 file");if(Ar(e,"index.xml"))throw new Error("Unsupported NUMBERS 09 file");throw new Error("Unsupported ZIP file")}var a=Or(e);var n=hn(Fr(e,"[Content_Types].xml"));var i=false;var s,l;if(n.workbooks.length===0){l="xl/workbook.xml";if(Er(e,l,true))n.workbooks.push(l)}if(n.workbooks.length===0){l="xl/workbook.bin";if(!Er(e,l,true))throw new Error("Could not find workbook");n.workbooks.push(l);i=true}if(n.workbooks[0].slice(-3)=="bin")i=true;var o={};var c={};if(!r.bookSheets&&!r.bookProps){As=[];if(n.sst)try{As=zl(Er(e,_o(n.sst)),n.sst,r)}catch(f){if(r.WTF)throw f}if(r.cellStyles&&n.themes.length)o=$l(Fr(e,n.themes[0].replace(/^\//,""),true)||"",n.themes[0],r);if(n.style)c=Bl(Er(e,_o(n.style)),n.style,o,r)}n.links.map(function(t){try{var a=vn(Fr(e,mn(_o(t))),t);return jl(Er(e,_o(t)),a,t,r)}catch(n){}});var u=Nl(Er(e,_o(n.workbooks[0])),n.workbooks[0],r);var h={},p="";if(n.coreprops.length){p=Er(e,_o(n.coreprops[0]),true);if(p)h=En(p);if(n.extprops.length!==0){p=Er(e,_o(n.extprops[0]),true);if(p)Pn(p,h,r)}}var d={};if(!r.bookSheets||r.bookProps){if(n.custprops.length!==0){p=Fr(e,_o(n.custprops[0]),true);if(p)d=Ln(p,r)}}var m={};if(r.bookSheets||r.bookProps){if(u.Sheets)s=u.Sheets.map(function O(e){return e.name});else if(h.Worksheets&&h.SheetNames.length>0)s=h.SheetNames;if(r.bookProps){m.Props=h;m.Custprops=d}if(r.bookSheets&&typeof s!=="undefined")m.SheetNames=s;if(r.bookSheets?m.SheetNames:r.bookProps)return m}s={};var v={};if(r.bookDeps&&n.calcchain)v=Wl(Er(e,_o(n.calcchain)),n.calcchain,r);var g=0;var b={};var w,y;{var k=u.Sheets;h.Worksheets=k.length;h.SheetNames=[];for(var x=0;x!=k.length;++x){h.SheetNames[x]=k[x].name}}var S=i?"bin":"xml";var C=n.workbooks[0].lastIndexOf("/");var _=(n.workbooks[0].slice(0,C+1)+"_rels/"+n.workbooks[0].slice(C+1)+".rels").replace(/^\//,"");if(!Ar(e,_))_="xl/_rels/workbook."+S+".rels";var A=vn(Fr(e,_,true),_.replace(/_rels.*/,"s5s"));if((n.metadata||[]).length>=1){r.xlmeta=Hl(Er(e,_o(n.metadata[0])),n.metadata[0],r)}if((n.people||[]).length>=1){r.people=is(Er(e,_o(n.people[0])),r)}if(A)A=So(A,u.Sheets);var T=Er(e,"xl/worksheets/sheet.xml",true)?1:0;e:for(g=0;g!=h.Worksheets;++g){var E="sheet";if(A&&A[g]){w="xl/"+A[g][1].replace(/[\/]?xl\//,"");if(!Ar(e,w))w=A[g][1];if(!Ar(e,w))w=_.replace(/_rels\/.*$/,"")+A[g][1];E=A[g][2]}else{w="xl/worksheets/sheet"+(g+1-T)+"."+S;w=w.replace(/sheet0\./,"sheet.")}y=w.replace(/^(.*)(\/)([^\/]*)$/,"$1/_rels/$3.rels");if(r&&r.sheets!=null)switch(typeof r.sheets){case"number":if(g!=r.sheets)continue e;break;case"string":if(h.SheetNames[g].toLowerCase()!=r.sheets.toLowerCase())continue e;break;default:if(Array.isArray&&Array.isArray(r.sheets)){var F=false;for(var D=0;D!=r.sheets.length;++D){if(typeof r.sheets[D]=="number"&&r.sheets[D]==g)F=1;if(typeof r.sheets[D]=="string"&&r.sheets[D].toLowerCase()==h.SheetNames[g].toLowerCase())F=1}if(!F)continue e};}Co(e,w,y,h.SheetNames[g],g,b,s,E,r,u,o,c)}m={Directory:n,Workbook:u,Props:h,Custprops:d,Deps:v,Sheets:s,SheetNames:h.SheetNames,Strings:As,Styles:c,Themes:o,SSF:gr(X)};if(r&&r.bookFiles){if(e.files){m.keys=a;m.files=e.files}else{m.keys=[];m.files={};e.FullPaths.forEach(function(r,t){r=r.replace(/^Root Entry[\/]/,"");m.keys.push(r);m.files[r]=e.FileIndex[t]})}}if(r&&r.bookVBA){if(n.vba.length>0)m.vbaraw=Er(e,_o(n.vba[0]),true);else if(n.defaults&&n.defaults.bin===ls)m.vbaraw=Er(e,"xl/vbaProject.bin",true)}return m}function To(e,r){var t=r||{};var a="Workbook",n=Ye.find(e,a);try{a="/!DataSpaces/Version";n=Ye.find(e,a);if(!n||!n.content)throw new Error("ECMA-376 Encrypted file missing "+a);parse_DataSpaceVersionInfo(n.content);a="/!DataSpaces/DataSpaceMap";n=Ye.find(e,a);if(!n||!n.content)throw new Error("ECMA-376 Encrypted file missing "+a);var i=parse_DataSpaceMap(n.content);if(i.length!==1||i[0].comps.length!==1||i[0].comps[0].t!==0||i[0].name!=="StrongEncryptionDataSpace"||i[0].comps[0].v!=="EncryptedPackage")throw new Error("ECMA-376 Encrypted file bad "+a);a="/!DataSpaces/DataSpaceInfo/StrongEncryptionDataSpace";n=Ye.find(e,a);if(!n||!n.content)throw new Error("ECMA-376 Encrypted file missing "+a);var s=parse_DataSpaceDefinition(n.content);if(s.length!=1||s[0]!="StrongEncryptionTransform")throw new Error("ECMA-376 Encrypted file bad "+a);a="/!DataSpaces/TransformInfo/StrongEncryptionTransform/!Primary";n=Ye.find(e,a);if(!n||!n.content)throw new Error("ECMA-376 Encrypted file missing "+a);parse_Primary(n.content)}catch(l){}a="/EncryptionInfo";n=Ye.find(e,a);if(!n||!n.content)throw new Error("ECMA-376 Encrypted file missing "+a);var o=parse_EncryptionInfo(n.content);a="/EncryptedPackage";n=Ye.find(e,a);if(!n||!n.content)throw new Error("ECMA-376 Encrypted file missing "+a);if(o[0]==4&&typeof decrypt_agile!=="undefined")return decrypt_agile(o[1],n.content,t.password||"",t);if(o[0]==2&&typeof decrypt_std76!=="undefined")return decrypt_std76(o[1],n.content,t.password||"",t);throw new Error("File is password-protected")}function Eo(e,r){if(r.bookType=="ods")return bo(e,r);if(r.bookType=="numbers")return write_numbers_iwa(e,r);if(r.bookType=="xlsb")return Fo(e,r);return Do(e,r)}function Fo(e,r){Zi=1024;if(e&&!e.SSF){e.SSF=gr(X)}if(e&&e.SSF){Ue();ze(e.SSF);r.revssf=ar(e.SSF);r.revssf[e.SSF[65535]]=0;r.ssf=e.SSF}r.rels={};r.wbrels={};r.Strings=[];r.Strings.Count=0;r.Strings.Unique=0;if(Es)r.revStrings=new Map;else{r.revStrings={};r.revStrings.foo=[];delete r.revStrings.foo}var t=r.bookType=="xlsb"?"bin":"xml";var a=fs.indexOf(r.bookType)>-1;var n=un();ko(r=r||{});var i=Nr();var s="",l=0;r.cellXfs=[];Ms(r.cellXfs,{},{revssf:{General:0}});if(!e.Props)e.Props={};s="docProps/core.xml";Mr(i,s,Dn(e.Props,r));n.coreprops.push(s);bn(r.rels,2,s,dn.CORE_PROPS);s="docProps/app.xml";if(e.Props&&e.Props.SheetNames){}else if(!e.Workbook||!e.Workbook.Sheets)e.Props.SheetNames=e.SheetNames;else{var o=[];for(var c=0;c<e.SheetNames.length;++c)if((e.Workbook.Sheets[c]||{}).Hidden!=2)o.push(e.SheetNames[c]);e.Props.SheetNames=o}e.Props.Worksheets=e.Props.SheetNames.length;Mr(i,s,In(e.Props,r));n.extprops.push(s);bn(r.rels,3,s,dn.EXT_PROPS);if(e.Custprops!==e.Props&&er(e.Custprops||{}).length>0){s="docProps/custom.xml";Mr(i,s,Bn(e.Custprops,r));n.custprops.push(s);bn(r.rels,4,s,dn.CUST_PROPS)}for(l=1;l<=e.SheetNames.length;++l){var f={"!id":{}};var u=e.Sheets[e.SheetNames[l-1]];var h=(u||{})["!type"]||"sheet";switch(h){case"chart":;default:s="xl/worksheets/sheet"+l+"."+t;Mr(i,s,Xl(l-1,s,r,e,f));n.sheets.push(s);bn(r.wbrels,-1,"worksheets/sheet"+l+"."+t,dn.WS[0]);}if(u){var p=u["!comments"];var d=false;var m="";if(p&&p.length>0){m="xl/comments"+l+"."+t;Mr(i,m,Kl(p,m,r));n.comments.push(m);bn(f,-1,"../comments"+l+"."+t,dn.CMNT);d=true}if(u["!legacy"]){if(d)Mr(i,"xl/drawings/vmlDrawing"+l+".vml",Qi(l,u["!comments"]))}delete u["!comments"];delete u["!legacy"]}if(f["!id"].rId1)Mr(i,mn(s),gn(f))}if(r.Strings!=null&&r.Strings.length>0){s="xl/sharedStrings."+t;Mr(i,s,Jl(r.Strings,s,r));n.strs.push(s);bn(r.wbrels,-1,"sharedStrings."+t,dn.SST)}s="xl/workbook."+t;Mr(i,s,Vl(e,s,r));n.workbooks.push(s);bn(r.rels,1,s,dn.WB);s="xl/theme/theme1.xml";Mr(i,s,Xi(e.Themes,r));n.themes.push(s);bn(r.wbrels,-1,"theme/theme1.xml",dn.THEME);s="xl/styles."+t;Mr(i,s,Yl(e,s,r));n.styles.push(s);bn(r.wbrels,-1,"styles."+t,dn.STY);if(e.vbaraw&&a){s="xl/vbaProject.bin";Mr(i,s,e.vbaraw);n.vba.push(s);bn(r.wbrels,-1,"vbaProject.bin",dn.VBA)}s="xl/metadata."+t;Mr(i,s,ql(s));n.metadata.push(s);bn(r.wbrels,-1,"metadata."+t,dn.XLMETA);Mr(i,"[Content_Types].xml",pn(n,r));Mr(i,"_rels/.rels",gn(r.rels));Mr(i,"xl/_rels/workbook."+t+".rels",gn(r.wbrels));delete r.revssf;delete r.ssf;return i}function Do(e,r){Zi=1024;if(e&&!e.SSF){e.SSF=gr(X)}if(e&&e.SSF){Ue();ze(e.SSF);r.revssf=ar(e.SSF);r.revssf[e.SSF[65535]]=0;r.ssf=e.SSF}r.rels={};r.wbrels={};r.Strings=[];r.Strings.Count=0;r.Strings.Unique=0;if(Es)r.revStrings=new Map;else{r.revStrings={};r.revStrings.foo=[];delete r.revStrings.foo}var t="xml";var a=fs.indexOf(r.bookType)>-1;var n=un();ko(r=r||{});var i=Nr();var s="",l=0;r.cellXfs=[];Ms(r.cellXfs,{},{revssf:{General:0}});if(!e.Props)e.Props={};s="docProps/core.xml";Mr(i,s,Dn(e.Props,r));n.coreprops.push(s);bn(r.rels,2,s,dn.CORE_PROPS);s="docProps/app.xml";if(e.Props&&e.Props.SheetNames){}else if(!e.Workbook||!e.Workbook.Sheets)e.Props.SheetNames=e.SheetNames;else{var o=[];for(var c=0;c<e.SheetNames.length;++c)if((e.Workbook.Sheets[c]||{}).Hidden!=2)o.push(e.SheetNames[c]);e.Props.SheetNames=o}e.Props.Worksheets=e.Props.SheetNames.length;Mr(i,s,In(e.Props,r));n.extprops.push(s);bn(r.rels,3,s,dn.EXT_PROPS);if(e.Custprops!==e.Props&&er(e.Custprops||{}).length>0){s="docProps/custom.xml";Mr(i,s,Bn(e.Custprops,r));n.custprops.push(s);bn(r.rels,4,s,dn.CUST_PROPS)}var f=["SheetJ5"];r.tcid=0;for(l=1;l<=e.SheetNames.length;++l){var u={"!id":{}};var h=e.Sheets[e.SheetNames[l-1]];var p=(h||{})["!type"]||"sheet";switch(p){case"chart":;default:s="xl/worksheets/sheet"+l+"."+t;Mr(i,s,pl(l-1,r,e,u));n.sheets.push(s);bn(r.wbrels,-1,"worksheets/sheet"+l+"."+t,dn.WS[0]);}if(h){var d=h["!comments"];var m=false;var v="";if(d&&d.length>0){var g=false;d.forEach(function(e){e[1].forEach(function(e){if(e.T==true)g=true})});if(g){v="xl/threadedComments/threadedComment"+l+"."+t;Mr(i,v,ns(d,f,r));n.threadedcomments.push(v);bn(u,-1,"../threadedComments/threadedComment"+l+"."+t,dn.TCMNT)}v="xl/comments"+l+"."+t;Mr(i,v,ts(d,r));n.comments.push(v);bn(u,-1,"../comments"+l+"."+t,dn.CMNT);m=true}if(h["!legacy"]){if(m)Mr(i,"xl/drawings/vmlDrawing"+l+".vml",Qi(l,h["!comments"]))}delete h["!comments"];delete h["!legacy"]}if(u["!id"].rId1)Mr(i,mn(s),gn(u))}if(r.Strings!=null&&r.Strings.length>0){s="xl/sharedStrings."+t;Mr(i,s,ni(r.Strings,r));n.strs.push(s);bn(r.wbrels,-1,"sharedStrings."+t,dn.SST)}s="xl/workbook."+t;Mr(i,s,Ml(e,r));n.workbooks.push(s);bn(r.rels,1,s,dn.WB);s="xl/theme/theme1.xml";Mr(i,s,Xi(e.Themes,r));n.themes.push(s);bn(r.wbrels,-1,"theme/theme1.xml",dn.THEME);s="xl/styles."+t;Mr(i,s,Ii(e,r));n.styles.push(s);bn(r.wbrels,-1,"styles."+t,dn.STY);if(e.vbaraw&&a){s="xl/vbaProject.bin";Mr(i,s,e.vbaraw);n.vba.push(s);bn(r.wbrels,-1,"vbaProject.bin",dn.VBA)}s="xl/metadata."+t;Mr(i,s,Yi());n.metadata.push(s);bn(r.wbrels,-1,"metadata."+t,dn.XLMETA);if(f.length>1){s="xl/persons/person.xml";Mr(i,s,ss(f,r));n.people.push(s);bn(r.wbrels,-1,"persons/person.xml",dn.PEOPLE)}Mr(i,"[Content_Types].xml",pn(n,r));Mr(i,"_rels/.rels",gn(r.rels));Mr(i,"xl/_rels/workbook."+t+".rels",gn(r.wbrels));delete r.revssf;delete r.ssf;return i}function Oo(e,r){var t="";switch((r||{}).type||"base64"){case"buffer":return[e[0],e[1],e[2],e[3],e[4],e[5],e[6],e[7]];case"base64":t=w(e.slice(0,12));break;case"binary":t=e;break;case"array":return[e[0],e[1],e[2],e[3],e[4],e[5],e[6],e[7]];default:throw new Error("Unrecognized type "+(r&&r.type||"undefined"));}return[t.charCodeAt(0),t.charCodeAt(1),t.charCodeAt(2),t.charCodeAt(3),t.charCodeAt(4),t.charCodeAt(5),t.charCodeAt(6),t.charCodeAt(7)]}function Mo(e,r){if(Ye.find(e,"EncryptedPackage"))return To(e,r);return parse_xlscfb(e,r)}function No(e,r){var t,a=e;var n=r||{};if(!n.type)n.type=y&&Buffer.isBuffer(e)?"buffer":"base64";t=Pr(a,n);return Ao(t,n)}function Po(e,r){var t=0;e:while(t<e.length)switch(e.charCodeAt(t)){case 10:;case 13:;case 32:++t;break;case 60:return parse_xlml(e.slice(t),r);default:break e;}return Hn.to_workbook(e,r)}function Io(e,r){var t="",a=Oo(e,r);switch(r.type){case"base64":t=w(e);break;case"binary":t=e;break;case"buffer":t=e.toString("binary");break;case"array":t=vr(e);break;default:throw new Error("Unrecognized type "+r.type);}if(a[0]==239&&a[1]==187&&a[2]==191)t=ot(t);r.type="binary";return Po(t,r)}function Ro(e,r){var t=e;if(r.type=="base64")t=w(t);t=$cptable.utils.decode(1200,t.slice(2),"str");r.type="binary";return Po(t,r)}function Lo(e){return!e.match(/[^\x00-\x7F]/)?e:ct(e)}function Bo(e,r,t,a){if(a){t.type="string";return Hn.to_workbook(e,t)}return Hn.to_workbook(r,t)}function $o(e,r){o();var t=r||{};if(typeof ArrayBuffer!=="undefined"&&e instanceof ArrayBuffer)return $o(new Uint8Array(e),(t=gr(t),t.type="array",t));if(typeof Uint8Array!=="undefined"&&e instanceof Uint8Array&&!t.type)t.type=typeof Deno!=="undefined"?"buffer":"array";var a=e,n=[0,0,0,0],i=false;if(t.cellStyles){t.cellNF=true;t.sheetStubs=true}Ts={};if(t.dateNF)Ts.dateNF=t.dateNF;if(!t.type)t.type=y&&Buffer.isBuffer(e)?"buffer":"base64";if(t.type=="file"){t.type=y?"buffer":"binary";a=Qe(e);if(typeof Uint8Array!=="undefined"&&!y)t.type="array"}if(t.type=="string"){i=true;t.type="binary";t.codepage=65001;a=Lo(e)}if(t.type=="array"&&typeof Uint8Array!=="undefined"&&e instanceof Uint8Array&&typeof ArrayBuffer!=="undefined"){var s=new ArrayBuffer(3),l=new Uint8Array(s);l.foo="bar";if(!l.foo){t=gr(t);t.type="array";return $o(E(a),t)}}switch((n=Oo(a,t))[0]){case 208:if(n[1]===207&&n[2]===17&&n[3]===224&&n[4]===161&&n[5]===177&&n[6]===26&&n[7]===225)return Mo(Ye.read(a,t),t);break;case 9:if(n[1]<=8)return parse_xlscfb(a,t);break;case 60:return parse_xlml(a,t);case 73:if(n[1]===73&&n[2]===42&&n[3]===0)throw new Error("TIFF Image File is not a spreadsheet");if(n[1]===68)return Vn(a,t);break;case 84:if(n[1]===65&&n[2]===66&&n[3]===76)return Wn.to_workbook(a,t);break;case 80:return n[1]===75&&n[2]<9&&n[3]<9?No(a,t):Bo(e,a,t,i);case 239:return n[3]===60?parse_xlml(a,t):Bo(e,a,t,i);case 255:if(n[1]===254){return Ro(a,t)}else if(n[1]===0&&n[2]===2&&n[3]===0)return WK_.to_workbook(a,t);break;case 0:if(n[1]===0){if(n[2]>=2&&n[3]===0)return WK_.to_workbook(a,t);if(n[2]===0&&(n[3]===8||n[3]===9))return WK_.to_workbook(a,t)}break;case 3:;case 131:;case 139:;case 140:return zn.to_workbook(a,t);case 123:if(n[1]===92&&n[2]===114&&n[3]===116)return RTF.to_workbook(a,t);break;case 10:;case 13:;case 32:return Io(a,t);case 137:if(n[1]===80&&n[2]===78&&n[3]===71)throw new Error("PNG Image File is not a spreadsheet");break;}if($n.indexOf(n[0])>-1&&n[2]<=12&&n[3]<=31)return zn.to_workbook(a,t);return Bo(e,a,t,i)}function zo(e,r){var t=r||{};t.type="file";return $o(e,t)}function Uo(e,r){switch(r.type){case"base64":;case"binary":break;case"buffer":;case"array":r.type="";break;case"file":return Ze(r.file,Ye.write(e,{type:y?"buffer":""}));case"string":throw new Error("'string' output type invalid for '"+r.bookType+"' files");default:throw new Error("Unrecognized type "+r.type);}return Ye.write(e,r)}function Wo(e,r){var t=gr(r||{});var a=Eo(e,t);return Ho(a,t)}function jo(e,r){var t=gr(r||{});var a=Do(e,t);return Ho(a,t)}function Ho(e,r){var t={};var a=y?"nodebuffer":typeof Uint8Array!=="undefined"?"array":"string";if(r.compression)t.compression="DEFLATE";if(r.password)t.type=a;else switch(r.type){case"base64":t.type="base64";break;case"binary":t.type="string";break;case"string":throw new Error("'string' output type invalid for '"+r.bookType+"' files");case"buffer":;case"file":t.type=a;break;default:throw new Error("Unrecognized type "+r.type);}var n=e.FullPaths?Ye.write(e,{fileType:"zip",type:{nodebuffer:"buffer",string:"binary"}[t.type]||t.type,compression:!!r.compression}):e.generate(t);if(typeof Deno!=="undefined"){if(typeof n=="string"){if(r.type=="binary"||r.type=="base64")return n;n=new Uint8Array(_(n))}}if(r.password&&typeof encrypt_agile!=="undefined")return Uo(encrypt_agile(n,r.password),r);if(r.type==="file")return Ze(r.file,n);return r.type=="string"?ot(n):n}function Vo(e,r){var t=r||{};var a=write_xlscfb(e,t);return Uo(a,t)}function Xo(e,r,t){if(!t)t="";var a=t+e;switch(r.type){case"base64":return b(ct(a));case"binary":return ct(a);case"string":return e;case"file":return Ze(r.file,a,"utf8");case"buffer":{if(y)return k(a,"utf8");else if(typeof TextEncoder!=="undefined")return(new TextEncoder).encode(a);else return Xo(a,{type:"binary"}).split("").map(function(e){return e.charCodeAt(0)})};}throw new Error("Unrecognized type "+r.type)}function Go(e,r){switch(r.type){case"base64":return b(e);case"binary":return e;case"string":return e;case"file":return Ze(r.file,e,"binary");case"buffer":{if(y)return k(e,"binary");else return e.split("").map(function(e){return e.charCodeAt(0)})};}throw new Error("Unrecognized type "+r.type)}function Yo(e,r){switch(r.type){case"string":;case"base64":;case"binary":var t="";for(var a=0;a<e.length;++a)t+=String.fromCharCode(e[a]);return r.type=="base64"?b(t):r.type=="string"?ot(t):t;case"file":return Ze(r.file,e);case"buffer":return e;default:throw new Error("Unrecognized type "+r.type);}}function Jo(e,r){o();Fl(e);var t=gr(r||{});if(t.cellStyles){t.cellNF=true;t.sheetStubs=true}if(t.type=="array"){t.type="binary";var a=Jo(e,t);t.type="array";return _(a)}return jo(e,t)}function Ko(e,r){o();Fl(e);var t=gr(r||{});if(t.cellStyles){t.cellNF=true;t.sheetStubs=true}if(t.type=="array"){t.type="binary";var a=Ko(e,t);t.type="array";return _(a)}var n=0;if(t.sheet){if(typeof t.sheet=="number")n=t.sheet;else n=e.SheetNames.indexOf(t.sheet);if(!e.SheetNames[n])throw new Error("Sheet not found: "+t.sheet+" : "+typeof t.sheet)}switch(t.bookType||"xlsb"){case"xml":;case"xlml":return Xo(write_xlml(e,t),t);case"slk":;case"sylk":return Xo(Un.from_sheet(e.Sheets[e.SheetNames[n]],t),t);case"htm":;case"html":return Xo(no(e.Sheets[e.SheetNames[n]],t),t);case"txt":return Go(sc(e.Sheets[e.SheetNames[n]],t),t);case"csv":return Xo(ic(e.Sheets[e.SheetNames[n]],t),t,"\ufeff");case"dif":return Xo(Wn.from_sheet(e.Sheets[e.SheetNames[n]],t),t);case"dbf":return Yo(zn.from_sheet(e.Sheets[e.SheetNames[n]],t),t);case"prn":return Xo(Hn.from_sheet(e.Sheets[e.SheetNames[n]],t),t);case"rtf":return Xo(RTF.from_sheet(e.Sheets[e.SheetNames[n]],t),t);case"eth":return Xo(jn.from_sheet(e.Sheets[e.SheetNames[n]],t),t);case"fods":return Xo(bo(e,t),t);case"wk1":return Yo(WK_.sheet_to_wk1(e.Sheets[e.SheetNames[n]],t),t);case"wk3":return Yo(WK_.book_to_wk3(e,t),t);case"biff2":if(!t.biff)t.biff=2;case"biff3":if(!t.biff)t.biff=3;case"biff4":if(!t.biff)t.biff=4;return Yo(write_biff_buf(e,t),t);case"biff5":if(!t.biff)t.biff=5;case"biff8":;case"xla":;case"xls":if(!t.biff)t.biff=8;return Vo(e,t);case"xlsx":;case"xlsm":;case"xlam":;case"xlsb":;case"numbers":;case"ods":return Wo(e,t);default:throw new Error("Unrecognized bookType |"+t.bookType+"|");}}function qo(e){if(e.bookType)return;var r={xls:"biff8",htm:"html",slk:"sylk",socialcalc:"eth",Sh33tJS:"WTF"};var t=e.file.slice(e.file.lastIndexOf(".")).toLowerCase();if(t.match(/^\.[a-z]+$/))e.bookType=t.slice(1);e.bookType=r[e.bookType]||e.bookType}function Zo(e,r,t){var a=t||{};a.type="file";a.file=r;qo(a);return Ko(e,a)}function Qo(e,r,t){var a=t||{};a.type="file";a.file=r;qo(a);return Jo(e,a)}function ec(e,r,t,a){var n=t||{};n.type="file";n.file=e;qo(n);n.type="buffer";var i=a;if(!(i instanceof Function))i=t;return Je.writeFile(e,Ko(r,n),i)}function rc(e,r,t,a,n,i,s,l){var o=ya(t);var c=l.defval,f=l.raw||!Object.prototype.hasOwnProperty.call(l,"raw");var u=true;var h=n===1?[]:{};if(n!==1){if(Object.defineProperty)try{Object.defineProperty(h,"__rowNum__",{value:t,enumerable:false})}catch(p){h.__rowNum__=t}else h.__rowNum__=t}if(!s||e[t])for(var d=r.s.c;d<=r.e.c;++d){var m=s?e[t][d]:e[a[d]+o];if(m===undefined||m.t===undefined){if(c===undefined)continue;if(i[d]!=null){h[i[d]]=c}continue}var v=m.v;switch(m.t){case"z":if(v==null)break;continue;case"e":v=v==0?null:void 0;break;case"s":;case"d":;case"b":;case"n":break;default:throw new Error("unrecognized type "+m.t);}if(i[d]!=null){if(v==null){if(m.t=="e"&&v===null)h[i[d]]=null;else if(c!==undefined)h[i[d]]=c;else if(f&&v===null)h[i[d]]=null;else continue}else{h[i[d]]=f&&(m.t!=="n"||m.t==="n"&&l.rawNumbers!==false)?v:Pa(m,v,l)}if(v!=null)u=false}}return{row:h,isempty:u}}function tc(e,r){if(e==null||e["!ref"]==null)return[];var t={t:"n",v:0},a=0,n=1,i=[],s=0,l="";var o={s:{r:0,c:0},e:{r:0,c:0}};var c=r||{};var f=c.range!=null?c.range:e["!ref"];if(c.header===1)a=1;else if(c.header==="A")a=2;else if(Array.isArray(c.header))a=3;else if(c.header==null)a=0;switch(typeof f){case"string":o=Ma(f);break;case"number":o=Ma(e["!ref"]);o.s.r=f;break;default:o=f;}if(a>0)n=0;var u=ya(o.s.r);var h=[];var p=[];var d=0,m=0;var v=Array.isArray(e);var g=o.s.r,b=0;var w={};if(v&&!e[g])e[g]=[];var y=c.skipHidden&&e["!cols"]||[];var k=c.skipHidden&&e["!rows"]||[];for(b=o.s.c;b<=o.e.c;++b){if((y[b]||{}).hidden)continue;h[b]=Ca(b);t=v?e[g][b]:e[h[b]+u];switch(a){case 1:i[b]=b-o.s.c;break;case 2:i[b]=h[b];break;case 3:i[b]=c.header[b-o.s.c];break;default:if(t==null)t={w:"__EMPTY",t:"s"};l=s=Pa(t,null,c);m=w[s]||0;if(!m)w[s]=1;else{do{l=s+"_"+m++}while(w[l]);w[s]=m;w[l]=1}i[b]=l;}}for(g=o.s.r+n;g<=o.e.r;++g){if((k[g]||{}).hidden)continue;var x=rc(e,o,g,h,a,i,v,c);if(x.isempty===false||(a===1?c.blankrows!==false:!!c.blankrows))p[d++]=x.row}p.length=d;return p}var ac=/"/g;function nc(e,r,t,a,n,i,s,l){var o=true;var c=[],f="",u=ya(t);for(var h=r.s.c;h<=r.e.c;++h){if(!a[h])continue;var p=l.dense?(e[t]||[])[h]:e[a[h]+u];if(p==null)f="";else if(p.v!=null){o=false;f=""+(l.rawNumbers&&p.t=="n"?p.v:Pa(p,null,l));for(var d=0,m=0;d!==f.length;++d)if((m=f.charCodeAt(d))===n||m===i||m===34||l.forceQuotes){f='"'+f.replace(ac,'""')+'"';break}if(f=="ID")f='"ID"'}else if(p.f!=null&&!p.F){o=false;f="="+p.f;if(f.indexOf(",")>=0)f='"'+f.replace(ac,'""')+'"'}else f="";c.push(f)}if(l.blankrows===false&&o)return null;return c.join(s)}function ic(e,r){var t=[];var a=r==null?{}:r;if(e==null||e["!ref"]==null)return"";var n=Ma(e["!ref"]);var i=a.FS!==undefined?a.FS:",",s=i.charCodeAt(0);var l=a.RS!==undefined?a.RS:"\n",o=l.charCodeAt(0);var c=new RegExp((i=="|"?"\\|":i)+"+$");var f="",u=[];a.dense=Array.isArray(e);var h=a.skipHidden&&e["!cols"]||[];var p=a.skipHidden&&e["!rows"]||[];for(var d=n.s.c;d<=n.e.c;++d)if(!(h[d]||{}).hidden)u[d]=Ca(d);var m=0;for(var v=n.s.r;v<=n.e.r;++v){if((p[v]||{}).hidden)continue;f=nc(e,n,v,u,s,o,i,a);if(f==null){continue}if(a.strip)f=f.replace(c,"");if(f||a.blankrows!==false)t.push((m++?l:"")+f)}delete a.dense;return t.join("")}function sc(e,r){if(!r)r={};r.FS="\t";r.RS="\n";var t=ic(e,r);if(typeof $cptable=="undefined"||r.type=="string")return t;var a=$cptable.utils.encode(1200,t,"str");return String.fromCharCode(255)+String.fromCharCode(254)+a}function lc(e){var r="",t,a="";if(e==null||e["!ref"]==null)return[];var n=Ma(e["!ref"]),i="",s=[],l;var o=[];var c=Array.isArray(e);for(l=n.s.c;l<=n.e.c;++l)s[l]=Ca(l);for(var f=n.s.r;f<=n.e.r;++f){i=ya(f);for(l=n.s.c;l<=n.e.c;++l){r=s[l]+i;t=c?(e[f]||[])[l]:e[r];a="";if(t===undefined)continue;else if(t.F!=null){r=t.F;if(!t.f)continue;a=t.f;if(r.indexOf(":")==-1)r=r+":"+r}if(t.f!=null)a=t.f;else if(t.t=="z")continue;else if(t.t=="n"&&t.v!=null)a=""+t.v;else if(t.t=="b")a=t.v?"TRUE":"FALSE";else if(t.w!==undefined)a="'"+t.w;else if(t.v===undefined)continue;else if(t.t=="s")a="'"+t.v;else a=""+t.v;o[o.length]=r+"="+a}}return o}function oc(e,r,t){var a=t||{};var n=+!a.skipHeader;var i=e||{};var s=0,l=0;if(i&&a.origin!=null){if(typeof a.origin=="number")s=a.origin;else{var o=typeof a.origin=="string"?Ea(a.origin):a.origin;s=o.r;l=o.c}}var c;var f={s:{c:0,r:0},e:{c:l,r:s+r.length-1+n}};if(i["!ref"]){var u=Ma(i["!ref"]);f.e.c=Math.max(f.e.c,u.e.c);f.e.r=Math.max(f.e.r,u.e.r);if(s==-1){s=u.e.r+1;f.e.r=s+r.length-1+n}}else{if(s==-1){s=0;f.e.r=r.length-1+n}}var h=a.header||[],p=0;r.forEach(function(e,r){er(e).forEach(function(t){if((p=h.indexOf(t))==-1)h[p=h.length]=t;var o=e[t];var f="z";var u="";var d=Fa({c:l+p,r:s+r+n});c=fc(i,d);if(o&&typeof o==="object"&&!(o instanceof Date)){i[d]=o}else{if(typeof o=="number")f="n";else if(typeof o=="boolean")f="b";else if(typeof o=="string")f="s";else if(o instanceof Date){f="d";if(!a.cellDates){f="n";o=sr(o)}u=a.dateNF||X[14]}else if(o===null&&a.nullError){f="e";o=0}if(!c)i[d]=c={t:f,v:o};else{c.t=f;c.v=o;delete c.w;delete c.R;if(u)c.z=u}if(u)c.z=u}})});f.e.c=Math.max(f.e.c,l+h.length-1);var d=ya(s);if(n)for(p=0;p<h.length;++p)i[Ca(p+l)+d]={t:"s",v:h[p]};i["!ref"]=Oa(f);return i}function cc(e,r){return oc(null,e,r)}function fc(e,r,t){if(typeof r=="string"){if(Array.isArray(e)){var a=Ea(r);if(!e[a.r])e[a.r]=[];return e[a.r][a.c]||(e[a.r][a.c]={t:"z"})}return e[r]||(e[r]={t:"z"})}if(typeof r!="number")return fc(e,Fa(r));return fc(e,Fa({r:r,c:t||0}))}function uc(e,r){if(typeof r=="number"){if(r>=0&&e.SheetNames.length>r)return r;throw new Error("Cannot find sheet # "+r)}else if(typeof r=="string"){var t=e.SheetNames.indexOf(r);if(t>-1)return t;throw new Error("Cannot find sheet name |"+r+"|")}else throw new Error("Cannot find sheet |"+r+"|")}function hc(){return{SheetNames:[],Sheets:{}}}function pc(e,r,t,a){var n=1;if(!t)for(;n<=65535;++n,t=undefined)if(e.SheetNames.indexOf(t="Sheet"+n)==-1)break;if(!t||e.SheetNames.length>=65535)throw new Error("Too many worksheets");if(a&&e.SheetNames.indexOf(t)>=0){var i=t.match(/(^.*?)(\d+)$/);n=i&&+i[2]||0;var s=i&&i[1]||t;for(++n;n<=65535;++n)if(e.SheetNames.indexOf(t=s+n)==-1)break}Tl(t);if(e.SheetNames.indexOf(t)>=0)throw new Error("Worksheet with name |"+t+"| already exists!");e.SheetNames.push(t);e.Sheets[t]=r;return t}function dc(e,r,t){if(!e.Workbook)e.Workbook={};if(!e.Workbook.Sheets)e.Workbook.Sheets=[];var a=uc(e,r);if(!e.Workbook.Sheets[a])e.Workbook.Sheets[a]={};switch(t){case 0:;case 1:;case 2:break;default:throw new Error("Bad sheet visibility setting "+t);}e.Workbook.Sheets[a].Hidden=t}function mc(e,r){e.z=r;return e}function vc(e,r,t){if(!r){delete e.l}else{e.l={Target:r};if(t)e.l.Tooltip=t}return e}function gc(e,r,t){return vc(e,"#"+r,t)}function bc(e,r,t){if(!e.c)e.c=[];e.c.push({t:r,a:t||"SheetJS"})}function wc(e,r,t,a){var n=typeof r!="string"?r:Ma(r);var i=typeof r=="string"?r:Oa(r);for(var s=n.s.r;s<=n.e.r;++s)for(var l=n.s.c;l<=n.e.c;++l){var o=fc(e,s,l);o.t="n";o.F=i;delete o.v;if(s==n.s.r&&l==n.s.c){o.f=t;if(a)o.D=true}}return e}var yc={encode_col:Ca,encode_row:ya,encode_cell:Fa,encode_range:Oa,decode_col:Sa,decode_row:wa,split_cell:Ta,decode_cell:Ea,decode_range:Da,format_cell:Pa,sheet_add_aoa:Ra,sheet_add_json:oc,sheet_add_dom:io,aoa_to_sheet:La,json_to_sheet:cc,table_to_sheet:so,table_to_book:lo,sheet_to_csv:ic,sheet_to_txt:sc,sheet_to_json:tc,sheet_to_html:no,sheet_to_formulae:lc,sheet_to_row_object_array:tc,sheet_get_cell:fc,book_new:hc,book_append_sheet:pc,book_set_sheet_visibility:dc,cell_set_number_format:mc,cell_set_hyperlink:vc,cell_set_internal_link:gc,cell_add_comment:bc,sheet_set_array_formula:wc,consts:{SHEET_VISIBLE:0,SHEET_HIDDEN:1,SHEET_VERY_HIDDEN:2}};if(typeof parse_xlscfb!=="undefined")e.parse_xlscfb=parse_xlscfb;e.parse_zip=Ao;e.read=$o;e.readFile=zo;e.readFileSync=zo;e.write=Ko;e.writeFile=Zo;e.writeFileSync=Zo;e.writeFileAsync=ec;e.utils=yc;e.writeXLSX=Jo;e.writeFileXLSX=Qo;e.SSF=We;if(typeof __stream!=="undefined")e.stream=__stream;if(typeof Ye!=="undefined")e.CFB=Ye;if(typeof require!=="undefined"){var kc=undefined;if((kc||{}).Readable)set_readable(kc.Readable)}}if(typeof exports!=="undefined")make_xlsx_lib(exports);else if(typeof module!=="undefined"&&module.exports)make_xlsx_lib(module.exports);else if(typeof define==="function"&&define.amd)define("xlsx",function(){if(!XLSX.version)make_xlsx_lib(XLSX);return XLSX});else make_xlsx_lib(XLSX);if(typeof window!=="undefined"&&!window.XLSX)try{window.XLSX=XLSX}catch(e){}
 
 </script>
-<script>
-// ════════════════════════════════════════════════════════════════════
-// v166 · ALMACÉN SIN TOPE: los datos pasan de localStorage a IndexedDB
-// ════════════════════════════════════════════════════════════════════
-// Safari solo deja 5 MB por web en localStorage. Con tus datos, la copia para
-// deshacer y lo que crecen cada mes, ya no cabía, y tarde o temprano no iba a
-// caber ni siquiera lo tuyo. IndexedDB es el otro almacén del navegador y no
-// tiene ese tope: en el iPad, cada web puede usar hasta un 60 % del disco.
-//
-// Las dos apps leen y escriben exactamente igual que antes, al instante, sobre
-// una copia en memoria: ALM se usa como localStorage. Cada cambio se escribe en
-// IndexedDB justo después, y si hay otra pestaña de la app abierta se le pasa,
-// para que no siga trabajando con datos viejos.
-//
-// La mudanza se hace sola la primera vez: se copian los datos, se leen de
-// vuelta para comprobar que han llegado enteros y solo entonces se borran de
-// localStorage. Allí queda una marca pequeña que dice dónde están ahora.
-// Si IndexedDB no funciona y nunca se ha mudado nada, se sigue con
-// localStorage como siempre. Si los datos ya están en IndexedDB y no se pueden
-// leer, no se arranca vacía: se avisa y no se toca nada.
-const ALM=(function(){
+<script>const ALM=(function(){
   'use strict';
   const BD='disfruta-la-vida', TABLA='claves', MARCA='dlv_almacen';
   const LS=window.localStorage;
@@ -1910,7 +1668,6 @@ const ALM=(function(){
   let cola=new Map(), programado=false, cadena=Promise.resolve(), avisado=false, reintento=null;
   let canal=null;
   try{ canal=new BroadcastChannel('dlv-almacen'); }catch(e){ canal=null; }
-
   function abrir(){
     return new Promise((ok,ko)=>{
       let r;
@@ -1953,8 +1710,6 @@ const ALM=(function(){
     for(let i=0;i<LS.length;i++){ const k=LS.key(i); if(k!=null&&nuestra(k))o.push(k); }
     return o;
   }
-  // La marca va en localStorage, que está lleno: si no cabe, se suelta antes lo
-  // más gordo, que para entonces ya está a salvo en IndexedDB.
   function marcar(){
     const v=JSON.stringify({en:'IndexedDB',desde:new Date().toISOString()});
     try{ LS.setItem(MARCA,v); return true; }
@@ -1970,13 +1725,11 @@ const ALM=(function(){
     try{ d=await abrir(); guardado=await leerTodo(d); }
     catch(e){
       motivo=String(e&&e.message||e);
-      if(yaMudado)modo='roto';     // tus datos están allí y ahora no se pueden leer: no se arranca vacía
+      if(yaMudado)modo='roto';
       return;
     }
     try{
       const enLS=clavesLS();
-      // Antes de la marca, manda localStorage. Con la marca puesta, manda
-      // IndexedDB, salvo que esté vacío y en localStorage haya datos.
       if(!yaMudado||(!guardado.size&&enLS.includes('dlv_cfg'))){
         if(enLS.length){
           const pares=enLS.map(k=>[k,LS.getItem(k)]);
@@ -1993,12 +1746,10 @@ const ALM=(function(){
       motivo=String(e&&e.message||e);
       try{ d.close(); }catch(_){}
       if(LS.getItem(MARCA))modo='roto';
-      return;     // sin marca, todo sigue en localStorage, como antes
+      return;
     }
     guardado.forEach((v,k)=>mem.set(k,v));
     db=d; modo='idb';
-    // Que el iPad no lo borre si se queda sin espacio. Safari decide solo,
-    // y suele concederlo a las apps de la pantalla de inicio.
     try{
       if(navigator.storage&&navigator.storage.persist){
         navigator.storage.persisted()
@@ -2007,7 +1758,6 @@ const ALM=(function(){
       }
     }catch(e){}
   }
-
   function avisar(e){
     if(avisado)return;
     avisado=true;
@@ -2031,7 +1781,6 @@ const ALM=(function(){
       }catch(e){
         try{ db=await abrir(); await escribir(db,lote,false); }
         catch(e2){
-          // se reintenta; si mientras tanto has cambiado esa clave, manda lo nuevo
           lote.forEach(([k,v])=>{ if(!cola.has(k))cola.set(k,v); });
           avisar(e2);
           clearTimeout(reintento); reintento=setTimeout(programar,5000);
@@ -2042,18 +1791,15 @@ const ALM=(function(){
       if(canal)try{ canal.postMessage(lote); }catch(e){}
     });
   }
-  // Lo que escribe otra pestaña de la app llega aquí
   if(canal)canal.onmessage=ev=>{
     const lote=ev.data;
     if(modo!=='idb'||!Array.isArray(lote))return;
     lote.forEach(([k,v])=>{
-      if(cola.has(k))return;       // lo tuyo pendiente de escribir manda
+      if(cola.has(k))return;
       if(v==null)mem.delete(k); else mem.set(k,v);
     });
   };
-  // Al irse la app a segundo plano, que no quede nada a medias
   document.addEventListener('visibilitychange',()=>{ if(document.visibilityState==='hidden'&&cola.size)volcar(); });
-
   function claves(){
     if(modo==='idb')return [...mem.keys()];
     const o=[];
@@ -2082,16 +1828,13 @@ const ALM=(function(){
     key(i){ const c=claves(); return i>=0&&i<c.length?c[i]:null; },
     get length(){ return claves().length; },
     get listo(){ return listo; },
-    get modo(){ return modo; },          // 'idb', 'ls' o 'roto'
+    get modo(){ return modo; },
     get motivo(){ return motivo; },
     get persistente(){ return persistente; },
-    // caracteres guardados, para el panel de revisión
     tamano(){ let t=0; claves().forEach(k=>{ const v=this.getItem(k); t+=k.length+(v?v.length:0); }); return t; },
-    // se resuelve cuando todo lo escrito hasta ahora está ya en IndexedDB
     escrito(){ if(cola.size)volcar(); return cadena; }
   };
 })();
-// Si los datos ya están en IndexedDB y no se pueden leer, se dice y no se arranca
 function almacenRoto(){
   const d=document.createElement('div');
   d.setAttribute('role','alert');
@@ -2105,14 +1848,7 @@ function almacenRoto(){
   document.body.appendChild(d);
 }
 </script>
-
-<script>
-// ════════════════════════════════════════════════════════════════════
-// v169 · EL MOTOR VIENE DE motor.js
-// ════════════════════════════════════════════════════════════════════
-// Las dos apps usan el mismo motor.js. Si falta, o si es de otra versión que
-// esta página (porque se ha subido uno y no el otro), se dice y no se arranca.
-const MOTOR_ESPERADO='v174';
+<script>const MOTOR_ESPERADO='v175';
 function motorFallo(titulo,detalle){
   if(document.getElementById('motor-fallo'))return;
   const d=document.createElement('div');
@@ -2126,7 +1862,6 @@ function motorFallo(titulo,detalle){
 }
 function motorComprobar(v){
   if(v===MOTOR_ESPERADO){ try{ sessionStorage.removeItem('dlv_motor_recarga'); }catch(e){} return true; }
-  // la primera vez, se recarga: casi siempre es una copia vieja guardada en el navegador
   let ya=true;
   try{ ya=sessionStorage.getItem('dlv_motor_recarga')===MOTOR_ESPERADO; sessionStorage.setItem('dlv_motor_recarga',MOTOR_ESPERADO); }catch(e){}
   if(!ya){ location.reload(); return false; }
@@ -2140,21 +1875,13 @@ function motorNoCarga(){
     'Falta el archivo motor.js, o no hay conexión y este aparato aún no lo tenía guardado. '+
     'Si acabas de subir una versión nueva, comprueba que motor.js está en GitHub junto a index.html y nueva.html.');
 }
-// v169 · SIN CONEXIÓN. sw.js guarda una copia de la app (las dos páginas,
-// motor.js y el icono) y del lector de PDF. Con conexión manda siempre lo del
-// servidor; la copia solo se usa si no hay red.
 if('serviceWorker' in navigator&&(location.protocol==='https:'||location.hostname==='localhost')){
   window.addEventListener('load',()=>{ navigator.serviceWorker.register('sw.js').catch(e=>console.warn('sw',e)); });
 }
-// v169 · Un nombre para cada campo que no lo tiene: VoiceOver los leía como
-// «campo de texto» a secas. Sale de su etiqueta, de lo que tiene al lado, del
-// texto de ayuda o de la cabecera de su columna. Se repite solo cada vez que
-// cambia la pantalla.
 (function(){
   const sinMi=(lab,el)=>[...lab.childNodes].filter(n=>n!==el&&!(n.contains&&n.contains(el))&&!(n.querySelector&&n.querySelector('select,input,textarea')))
     .map(n=>n.textContent).join(' ').replace(/\s+/g,' ').trim();
   const CTL=/^(SELECT|INPUT|TEXTAREA|BUTTON)$/;
-  // el texto más cercano por delante, saltando otros campos («Desde [mes] [año]»)
   function antes(el){
     let n=el.previousSibling, k=0;
     while(n&&k<8){
@@ -2196,54 +1923,21 @@ if('serviceWorker' in navigator&&(location.protocol==='https:'||location.hostnam
   if(document.body)ir(); else document.addEventListener('DOMContentLoaded',ir);
 })();
 </script>
-<script>
-// v166 · La app arranca cuando el almacén está listo: la primera vez, después
-// de mudar tus datos a IndexedDB. v169 · Su código está en motor.js.
-ALM.listo.then(()=>{
+<script>ALM.listo.then(()=>{
   if(ALM.modo==='roto'){ almacenRoto(); return; }
   const s=document.createElement('script');
-  s.src='motor.js?v=v174';
+  s.src='motor.js?v=v175';
   s.onerror=motorNoCarga;
   s.onload=()=>{ if(typeof MOTOR_VERSION==='undefined')motorComprobar(''); };
   document.body.appendChild(s);
 });
 </script>
-
-<script>
-
-// ════════════════════════════════════════════════════════════════════
-// v132 · ARRASTRAR EL ARCHIVO A LA VENTANA
-// ════════════════════════════════════════════════════════════════════
-// Cuando la app se instala como aplicación (el icono del Dock en el Mac o el
-// de la pantalla de inicio en el iPad) deja de ser una pestaña de Safari y
-// pasa a correr en un contenedor más restringido. Ahí, el truco de siempre
-// para abrir el selector de archivos —un <input type=file> escondido al que
-// se le hace clic desde JavaScript— no abre nada: el botón parece roto.
-//
-// Sin poder elegir archivo no se puede restaurar una copia, y sin restaurar
-// una copia la aplicación instalada nace vacía y no hay forma de llenarla.
-//
-// Aquí van los dos remedios, de menos a más drástico:
-//
-//   1 · Se coloca el propio <input> encima de su botón, transparente. Así el
-//       clic cae sobre el input de verdad y no hace falta clic programático.
-//       Solo se hace en modo aplicación: en Safari normal todo funciona ya y
-//       no hay motivo para tocarlo.
-//   2 · Y, funcione o no lo anterior, se puede soltar el archivo encima de la
-//       ventana. Arrastrar no necesita selector de archivos, así que esto
-//       funciona siempre, en cualquier navegador y en cualquier contenedor.
-//       Al soltarlo se pregunta qué hacer con él, que es lo honesto: un mismo
-//       .json puede ser una restauración, una fusión o una sincronía, y son
-//       tres cosas muy distintas.
-
-function _appSuelta(){
+<script>function _appSuelta(){
   try{
     return (window.matchMedia&&window.matchMedia('(display-mode: standalone)').matches)
       || navigator.standalone===true;
   }catch(e){ return false; }
 }
-
-// ─── 1 · El input, encima de su botón ────────────────────────────────
 const _FBX_ESPECIAL={'syncStart()':'sync-file'};
 let _fbxCorriendo=false;
 function fbxFix(){
@@ -2272,11 +1966,6 @@ function fbxFix(){
   }catch(e){ console.warn('fbx',e); }
   _fbxCorriendo=false;
 }
-
-// ─── 2 · Soltar el archivo en la ventana ─────────────────────────────
-// Qué se puede hacer con cada tipo de archivo. Se filtra por lo que exista
-// en pantalla: los destinos que viven en fichas que no están montadas no se
-// ofrecen, para no enseñar botones que no llevan a ningún sitio.
 function _dropDestinos(ext,n){
   const T=[];
   if(ext==='json'){
@@ -2326,8 +2015,6 @@ function _dropEntregar(id){
     inp.dispatchEvent(new Event('change',{bubbles:true}));
     ok=true;
   }catch(e){
-    // Navegadores donde no se puede escribir input.files: se llama al
-    // manejador con un objeto que imita lo justo del evento real.
     try{
       const h=inp.getAttribute('onchange');
       if(h){
@@ -2343,7 +2030,6 @@ function _dropEntregar(id){
 function _dropMenu(files){
   const F=[...files];
   if(!F.length)return;
-  // v169 · mientras la app se abre (la primera vez, mudando los datos) aún no hay con qué enseñar el menú
   if(typeof showModalWide!=='function'||typeof escapeHtml!=='function'){
     alert('La app todavía se está abriendo. Vuelve a soltar el archivo en un momento.'); return;
   }
@@ -2416,8 +2102,6 @@ function initDropZone(){
     if(F&&F.length)_dropMenu(F);
   });
 }
-
-// ─── Aviso en la ficha de copia, solo en modo aplicación ─────────────
 function dropAviso(){
   const anc=document.getElementById('backup-card')||document.querySelector('#tab-entrada .card');
   if(!anc||document.getElementById('drop-aviso'))return;
@@ -2429,7 +2113,6 @@ function dropAviso(){
     (_appSuelta()?' Si el botón no responde, arrastra el archivo hasta esta ventana.':'');
   anc.appendChild(d);
 }
-
 window.addEventListener('load',()=>{
   try{
     initDropZone(); fbxFix(); dropAviso();
@@ -2439,7 +2122,6 @@ window.addEventListener('load',()=>{
     }).observe(document.body,{childList:true,subtree:true});
   }catch(e){ console.warn('v132',e); }
 });
-
 </script>
 </body>
 </html>

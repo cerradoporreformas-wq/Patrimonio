@@ -1,18 +1,4 @@
-// ════════════════════════════════════════════════════════════════════
-// MOTOR DE «DISFRUTA LA VIDA» · v169
-// ════════════════════════════════════════════════════════════════════
-// Este archivo es el mismo para las dos apps. La app de siempre (index.html)
-// lo carga tal cual y pinta con él; la versión nueva (nueva.html) lo lee como
-// texto y lo ejecuta encerrado, sin pantalla, para importar y calcular con
-// exactamente las mismas funciones. Antes había una copia dentro de cada
-// HTML y cada arreglo había que hacerlo dos veces.
-//
-// Si se sube una app sin su motor (o al revés), las dos lo detectan por
-// MOTOR_VERSION y no arrancan a medias.
-const MOTOR_VERSION='v174';
-// ═══════════════════════════════════════════════════════════════════════
-// DATA MODEL
-// ═══════════════════════════════════════════════════════════════════════
+const MOTOR_VERSION='v175';
 const MN=['Ene','Feb','Mar','Abr','May','Jun','Jul','Ago','Sep','Oct','Nov','Dic'];
 const fmt=v=>Math.round(v).toLocaleString('es-ES');
 const fmt2=v=>(Number(v)||0).toLocaleString('es-ES',{minimumFractionDigits:2,maximumFractionDigits:2});
@@ -21,10 +7,6 @@ const fmtK=v=>v>=1e6?(v/1e6).toFixed(1)+'M':v>=1e3?Math.round(v/1e3)+'k':Math.ro
 const fmtE=v=>(v>=0?'+':'')+Math.round(v).toLocaleString('es-ES')+'€';
 const n=id=>parseFloat(document.getElementById(id)?.value)||0;
 const s=id=>document.getElementById(id)?.value||'';
-
-// v169 · Lo que antes se tragaba un catch vacío queda apuntado aquí (los 50
-// últimos) para verlo en Diagnóstico y en la Revisión de la versión nueva. No
-// cambia lo que hace la app: solo deja rastro de lo que no salió bien.
 const FALLOS=[];
 function fallo(donde,e){
   try{
@@ -33,8 +15,6 @@ function fallo(donde,e){
     if(typeof console!=='undefined'&&console.debug)console.debug('fallo',donde,e);
   }catch(_){fallo('FALLOS.push',_)}
 }
-
-// Default config
 const DEF_GASTOS_FIJOS=[
   {id:'gf_luz',   name:'💡 Luz'},
   {id:'gf_agua',  name:'💧 Agua'},
@@ -43,19 +23,13 @@ const DEF_GASTOS_FIJOS=[
   {id:'gf_suscr', name:'📺 Suscripciones'},
   {id:'gf_rsu',   name:'🏛️ Impuesto RSU'},
 ];
-
-// v169 · Una app recién instalada empieza vacía: tus cuentas, fondos y
-// acciones están en tus datos, no en el código (que es público).
 const DEF_ACCOUNTS=[
   {id:'cuenta',name:'Cuenta corriente'},
   {id:'efect',name:'Efectivo en casa'},
 ];
 const DEF_FUNDS=[];
 const DEF_STOCKS=[];
-
-// SEED monthly records [label,year,month,pat,ing,gas,aho,ap,aamt,cash,fondos,acc]
 const SEED=[];
-
 function parseSeed(r){
   return{id:r[0].toLowerCase(),label:r[0],year:r[1],month:r[2],
     pat:r[3],ing:r[4],gas:r[5],aho:r[6],ap:!!r[7],aamt:r[8],
@@ -64,20 +38,6 @@ function parseSeed(r){
     accounts_data:null,funds_data:null,stocks_data:null,debts_data:null,new_aports:0,
     nomina_data:null};
 }
-
-// ═══════════════════════════════════════════════════════════════════════
-// TAX CALCULATIONS
-// ═══════════════════════════════════════════════════════════════════════
-// Spain IRPF on capital savings (capital gains from funds/stocks) 2024 brackets
-// ─── STOCK AGGREGATION ───────────────────────────────────────────────
-// Group all buy/sell transactions per stock company
-// ─── FIFO COST BASIS ─────────────────────────────────────────────────
-// Recompute costBasis + gainLoss for every SELL using FIFO (Spanish legal
-// method for identical shares): oldest lots are consumed first. Buy cost
-// includes purchase commissions; sell proceeds (total) are already net of
-// sell commissions.
-// Remove orphan stocks from config: no transactions AND no registered value.
-// (Leftovers from old versions or sells that created a phantom stock.)
 function cleanupOrphanStocks(){
   const txStockIds=new Set(transactions.filter(t=>t.type==='buy'||t.type==='sell').map(t=>t.stockId));
   const valStockIds=new Set((typeof balanceLog!=='undefined'?balanceLog:[]).filter(b=>b.refType==='stock').map(b=>b.refId));
@@ -85,8 +45,8 @@ function cleanupOrphanStocks(){
   cfg.stocks=(cfg.stocks||[]).filter(s=>txStockIds.has(s.id)||valStockIds.has(s.id));
   return before-(cfg.stocks||[]).length;
 }
-
 function recomputeAllStockGains(){
+  totalesBrutos();
   const byStock={};
   transactions.forEach(t=>{
     if(t.type==='buy'||t.type==='sell'){
@@ -97,17 +57,11 @@ function recomputeAllStockGains(){
     txs.sort((a,b)=>{
       const d=(a.date||'').localeCompare(b.date||'');
       if(d!==0)return d;
-      if(a.type!==b.type)return a.type==='buy'?-1:1; // same date: buys first
+      if(a.type!==b.type)return a.type==='buy'?-1:1;
       return 0;
     });
-    // v169 · Regla de los dos meses (art. 33.5.f LIRPF): una pérdida no cuenta
-    // si has comprado acciones iguales en los dos meses anteriores o
-    // posteriores a la venta y siguen en tu poder. Esa parte de la pérdida se
-    // aplaza y cuenta cuando vendas esas acciones. Antes solo se avisaba.
-    // gainLoss sigue siendo lo que de verdad ganaste o perdiste; lo que cuenta
-    // para Hacienda es gainLoss + perdidaAplazada + perdidaIntegrada.
-    const lots=[]; // FIFO: {shares, perShare, date, aplz (pérdida aplazada por título)}
-    const pend=new Map();   // compras posteriores que cargan con una pérdida aplazada
+    const lots=[];
+    const pend=new Map();
     txs.forEach((t,idx)=>{
       if(t.type==='buy'){
         const sh=t.shares||0;
@@ -124,9 +78,6 @@ function recomputeAllStockGains(){
           if(lot.shares<=1e-9)lots.shift();
         }
         t.costBasis=Math.round(cost*100)/100;
-        // v146 · Fiscalmente el valor de transmisión va NETO de los gastos
-        // inherentes a la venta. Antes la comisión no se restaba y la plusvalía
-        // —y con ella la previsión de IRPF— salía inflada.
         const proceeds=(t.total||0)-(t.costs||0);
         t.gainLoss=Math.round((proceeds-cost)*100)/100;
         delete t.perdidaAplazada; delete t.perdidaIntegrada;
@@ -150,35 +101,11 @@ function recomputeAllStockGains(){
     });
   });
 }
-
-// ════════════════════════════════════════════════════════════════════
-// v125 · UN SOLO SITIO DONDE SE DECIDE CUÁL ES EL ÚLTIMO SALDO
-// ════════════════════════════════════════════════════════════════════
-// Había SIETE funciones distintas resolviendo "¿cuál es el saldo más
-// reciente de esto?", cada una con su propio orden. Cinco ordenaban por
-// fecha descendente y cogían el primero. El problema aparece cuando hay dos
-// apuntes DEL MISMO DÍA: como Array.sort es estable, esas cinco devolvían el
-// que se metió ANTES, y getBalanceEntries —la buena— devuelve el que se metió
-// DESPUÉS, que es la corrección.
-//
-// El caso real: el importador viejo de Bankinter dejó X € el 27/08, se
-// corrigió a mano a X € el mismo día, y a partir de ahí el desglose de
-// liquidez enseñaba X € mientras el cuadre enseñaba Y €. Dos
-// mil euros de diferencia según la pantalla que mirases.
-//
-// Ahora todo pasa por aquí. Si algún día hay que cambiar el criterio de
-// desempate, se cambia en un sitio y cambia en toda la app.
 function balUltimo(refType,refId){
   if(typeof getBalanceEntries!=='function')return null;
   const e=getBalanceEntries(refType,refId);
   return e.length?e[0]:null;
 }
-
-// v146 · Las plusvalías realizadas se calculan por FIFO (que es lo que exige
-// Hacienda) pero el P/L latente se calculaba prorrateando el coste medio. Con
-// una sola compra da igual; en cuanto promedias a la baja y vendes una parte,
-// las dos cifras dejan de cuadrar entre sí. El coste de lo que TE QUEDA también
-// sale ahora de la cola FIFO: los lotes que no se han vendido.
 function fifoRestante(stockId){
   const txs=transactions.filter(t=>t.stockId===stockId&&(t.type==='buy'||t.type==='sell'))
     .slice().sort((a,b)=>{
@@ -205,8 +132,6 @@ function fifoRestante(stockId){
   const cost=lots.reduce((s,l)=>s+l.shares*l.perShare,0);
   return {shares,cost};
 }
-// Dividendos: un ingreso marcado como dividendo pertenece a una acción si tú
-// se lo has asignado (stockId) o si el concepto del banco nombra a la empresa.
 function dividendosDe(stockId){
   const s=(cfg.stocks||[]).find(x=>x.id===stockId);
   if(!s)return [];
@@ -220,7 +145,7 @@ function dividendosDe(stockId){
   });
 }
 function dividendosSinAsignar(){
-  return (typeof incomeLog!=='undefined'?incomeLog:[]).filter(x=>x.cat==='dividendo'&&!x.ajeno&&   // v174
+  return (typeof incomeLog!=='undefined'?incomeLog:[]).filter(x=>x.cat==='dividendo'&&!x.ajeno&&
     !(cfg.stocks||[]).some(s=>dividendosDe(s.id).some(d=>d.id===x.id)));
 }
 function asignarDividendo(incId){
@@ -246,14 +171,9 @@ function getStockAggregates(){
     const totalSoldShares=sells.reduce((sum,t)=>sum+(t.shares||0),0);
     const remainingShares=totalBoughtShares-totalSoldShares;
     const avgPrice=totalBoughtShares>0?totalBoughtValue/totalBoughtShares:0;
-    // Get current value: prefer date-stamped balance log, then records, then buy mktval
     let currentVal=0;
     const balEntry=(typeof balanceLog!=='undefined')?balUltimo('stock',s.id):null;
     if(balEntry){
-      // v162 · el valor de una acción es la suma de lo que vale en CADA bróker
-      // (stockValor), no el último apunte suelto: con una misma acción en DEGIRO y en XTB
-      // esto cogía solo la parte de XTB y el análisis por compra, la ventana de
-      // pérdidas y la concentración la daban por un 60 % menos de lo que vale.
       const tv=(typeof stockValor==='function')?stockValor(s.id):null;
       currentVal=(tv!=null?tv:balEntry.amount)||0;}
     else{
@@ -263,7 +183,7 @@ function getStockAggregates(){
         }
       }
     }
-    const rest=fifoRestante(s.id);                       // v146 · coste de los lotes vivos
+    const rest=fifoRestante(s.id);
     const avgPriceRest=rest.shares>1e-9?rest.cost/rest.shares:avgPrice;
     agg[s.id]={
       id:s.id,name:s.name,existing:s.existing,
@@ -278,11 +198,7 @@ function getStockAggregates(){
   });
   return agg;
 }
-
-
-// Value + date + source for each item, preferring the date-stamped balance log
 function getFundVLInfo(fundId){
-  // balanceLog needs to be defined; guard for hoisting order
   if(typeof balanceLog!=='undefined'){
     const e=balUltimo('fund',fundId);
     if(e) return {amount:e.amount,date:e.date,source:'log'};
@@ -304,7 +220,6 @@ function getAccountInfo(accId){
   }
   return {amount:0,date:null,source:'none'};
 }
-// ─── BROKER LIQUIDITY (cash sitting in the broker, counts as CASH) ──
 function getBrokerInfo(brokerId){
   if(typeof balanceLog!=='undefined'){
     const e=balUltimo('broker',brokerId);
@@ -321,26 +236,20 @@ function getBrokerLiquidityAsOf(year,month){
     return s+(v!==null?v:0);
   },0);
 }
-
 function getStockInfo(stockId){
-  // Prefer date-stamped balance log
   if(typeof balanceLog!=='undefined'){
     const p=stockPartes(stockId);
     if(p.total!=null) return {amount:p.total,date:p.date,source:'log',partes:p.partes};
   }
-  // Latest record with a value for this stock
   for(let i=records.length-1;i>=0;i--){
     const v=records[i].stocks_data?.[stockId];
     if(v!=null&&v>0)return {amount:v,date:records[i].label,source:'record'};
   }
-  // Or the mktval from the most recent buy transaction
   const buys=transactions.filter(t=>t.stockId===stockId&&t.type==='buy'&&t.mktval>0)
     .sort((a,b)=>(b.date||'').localeCompare(a.date||''));
   if(buys.length)return {amount:buys[0].mktval,date:buys[0].date,source:'compra'};
   return {amount:0,date:null,source:'none'};
 }
-
-// Format a date string (YYYY-MM-DD) to DD/MM/YY, or pass through labels
 function fmtDate(d){
   if(!d)return '—';
   if(/^\d{4}-\d{2}-\d{2}/.test(d)){
@@ -363,10 +272,8 @@ function fmtMonth(m){
   if(mm)return mm[2]+'/'+mm[1];
   return m;
 }
-
 function calcIRPFGain(gain){
   if(gain<=0)return 0;
-  // Brackets: [max_of_tramo, rate]
   const brackets=[[6000,.19],[44000,.21],[150000,.23],[100000,.27],[Infinity,.30]];
   let tax=0,remaining=gain;
   for(const[size,rate] of brackets){
@@ -376,31 +283,22 @@ function calcIRPFGain(gain){
   }
   return tax;
 }
-
-// Effective IRPF rate on a gain
 function effectiveIRPFRate(gain){
   if(gain<=0)return 0;
   return calcIRPFGain(gain)/gain;
 }
-
-// Total invested in a fund (initial config + all monthly aportaciones)
 function getFundInvested(fundId){
   const fc=cfg.funds.find(f=>f.id===fundId);
   const initial=fc?.invested||0;
-  // Aportaciones registered as transactions (the new, immediately-saved way)
   const txAports=transactions.filter(t=>t.type==='fund_aport'&&t.fundId===fundId)
     .reduce((s,t)=>s+(t.amount||0),0);
   return initial+txAports;
 }
-
-// Get tax data for current year
 function getTaxData(){
   const lr=last();
   const cy=lr.year;
   const yearRecs=records.filter(r=>r.year===cy);
-
   const nd=lr.nomina_data||{};
-  // Monthly capital income retention from account rendimientos
   const monthRendRet=(lr.rendimientos||[]).reduce((s,r)=>s+(r.retencion||0),0);
   const monthly={
     irpf: nd.irpf_importe||0,
@@ -411,7 +309,6 @@ function getTaxData(){
     total:0
   };
   monthly.total=monthly.irpf+monthly.muface+monthly.c_pasivas+monthly.prorr+monthly.rend_ret;
-
   const cumul=yearRecs.reduce((acc,r)=>{
     const d=r.nomina_data||{};
     const rendRet=(r.rendimientos||[]).reduce((s,rn)=>s+(rn.retencion||0),0);
@@ -425,57 +322,41 @@ function getTaxData(){
     };
   },{irpf:0,muface:0,c_pasivas:0,prorr:0,rend_ret:0,rend_bruto:0});
   cumul.total=cumul.irpf+cumul.muface+cumul.c_pasivas+cumul.prorr+cumul.rend_ret;
-
-  // Stock gains from sells this year
-  // All sell transactions, with year fallback from date or tx.year field
   const allSells=transactions.filter(t=>t.type==='sell');
   allSells.forEach(t=>{if(!t.year&&t.date)t.year=parseInt(t.date.slice(0,4));});
   const yearSells=allSells.filter(t=>(t.year||0)===cy||(String(t.date||'').startsWith(String(cy))));
   const totalGain=yearSells.reduce((s,t)=>s+(t.gainLoss??0),0);
   const stockIRPF=calcIRPFGain(Math.max(0,totalGain));
   const negLosses=yearSells.filter(t=>(t.gainLoss??0)<0).reduce((s,t)=>s+(t.gainLoss??0),0);
-  // All sells grouped by year (for historical view)
   const sellsByYear={};
   allSells.forEach(t=>{
     const y=t.year||(t.date?parseInt(t.date.slice(0,4)):cy);
     if(!sellsByYear[y])sellsByYear[y]=[];
     sellsByYear[y].push(t);
   });
-
   return{monthly,cumul,totalGain,stockIRPF,negLosses,yearSells,sellsByYear,cy,months:yearRecs.length};
 }
-
-
-// ═══════════════════════════════════════════════════════════════════════
-// STATE
-// ═══════════════════════════════════════════════════════════════════════
 let cfg={accounts:[...DEF_ACCOUNTS],funds:[...DEF_FUNDS],stocks:[...DEF_STOCKS],debts:[],brokers:[],
   gastos_fijos:[...DEF_GASTOS_FIJOS]};
 let records=[];
 let transactions=[];
-let soldStocks=new Set(); // ids of fully sold stock positions
-let balanceLog=[]; // [{id, refType:'acc'|'fund', refId, date, amount}] — date-stamped balance history
+let soldStocks=new Set();
+let balanceLog=[];
 let expandedKPI=null;
 let chartPat=null,chartIG=null,chartPie=null;
-let dashViewIdx=-1; // -1 = latest record, -2 = live record, -999 = no data
+let dashViewIdx=-1;
 let _liveRecord=null;
-
 function getDashRecord(){
   if(dashViewIdx===-2&&_liveRecord) return _liveRecord;
-  // v131 · Sin ningún mes guardado el dashboard devolvía un registro vacío, y
-  // el patrimonio se quedaba en 0 € por mucho saldo que hubieras apuntado.
   if(!records.length){
     const n=new Date();
     const viva=buildLiveRecord(n.getFullYear(),n.getMonth()+1);
     if(viva&&viva.hasData){ _liveRecord=viva; return viva; }
   }
-  if(dashViewIdx===-999) return last(); // sin datos: se devuelve el último para no romper las gráficas
+  if(dashViewIdx===-999) return last();
   if(dashViewIdx<0||dashViewIdx>=records.length) return last();
   return records[dashViewIdx];
 }
-
-// Build a "live" record from the most recent balance-log entries, fund aportaciones,
-// and stock values — used to show current patrimony without a formally saved month.
 function buildLiveRecord(year,month){
   const accounts_data={};
   cfg.accounts.forEach(a=>{
@@ -498,10 +379,6 @@ function buildLiveRecord(year,month){
       .reduce((s,t)=>s+(t.amount||0),0);
     funds_data[f.id]={vl:vl||0,aport};
   });
-  // v147 · Los cierres guardados restan la deuda del patrimonio; el patrimonio
-  // de HOY no la restaba en ninguna parte, así que el día que registres una
-  // hipoteca el panel te enseñaría el patrimonio bruto y los históricos el
-  // neto, y el salto entre ambos parecería una revalorización.
   const debts_data={};
   (cfg.debts||[]).forEach(d=>{
     let v=(typeof getBalanceAsOf==='function')?getBalanceAsOf('debt',d.id,year,month):null;
@@ -516,20 +393,16 @@ function buildLiveRecord(year,month){
   const agg=getStockAggregates();
   Object.values(agg).forEach(a=>{
     if(a.isClosed) return;
-    // Prefer a stock value registered on or before this month
     const asOf=getBalanceAsOf('stock',a.id,year,month);
     const v=asOf!==null?asOf:(a.currentVal||0);
     if(v>0) stocks_data[a.id]=v;
   });
-
   const cash=Object.values(accounts_data).reduce((s,v)=>s+(v||0),0);
   const fondos=Object.values(funds_data).reduce((s,f)=>s+(f.vl||0),0);
   const brokerLiq=getBrokerLiquidityAsOf(year,month);
   const acc=Object.values(stocks_data).reduce((s,v)=>s+(v||0),0)+brokerLiq;
   const monthPrefix=year+'-'+String(month).padStart(2,'0');
   const label=MN[month-1]+'-'+String(year).slice(2);
-
-  // Income for the month from incomeLog
   const _ciL=compIncomeIds(),_ceL=compExpenseIds();
   const monthIncome=incomeLog.filter(e=>String(e.date||'').startsWith(monthPrefix)&&!_ciL.has(e.id));
   const ing_transactions=monthIncome.map(e=>({fecha:e.date,desc:e.desc,cat:e.cat,amt:e.amt,nd:e.nd}));
@@ -537,11 +410,8 @@ function buildLiveRecord(year,month){
   const ing=_MC.ing;
   const nomina=monthIncome.filter(e=>e.cat==='nomina').reduce((s,e)=>s+e.amt,0);
   const ipt=monthIncome.filter(e=>e.cat==='ipt').reduce((s,e)=>s+e.amt,0);
-  // Nomina breakdown: use the last nomina entry's nd this month, if any
   const lastNom=monthIncome.filter(e=>e.cat==='nomina'&&e.nd).slice(-1)[0];
   const nomina_data=lastNom?lastNom.nd:{};
-
-  // Expenses for the month from expenseLog
   const monthExp=expenseLog.filter(e=>String(e.date||'').startsWith(monthPrefix)&&!_ceL.has(e.id));
   const fijos={};
   monthExp.filter(e=>e.kind==='fijo').forEach(e=>{fijos[e.fijoId]=e.amt;});
@@ -550,17 +420,10 @@ function buildLiveRecord(year,month){
   const ocio=monthExp.filter(e=>e.kind==='ocio')
     .map(e=>({id:e.id,name:e.name,amt:e.amt,cat:e.cat}));
   const gastos_data={fijos,estructurales,ocio};
-  // v126 · el gasto del mes sale de mesCifras, no de sumar solo lo que tiene
-  // "kind": así ni se pierde nada por el camino ni se cuenta lo que te deben.
   const gas=_MC.gas;
-
-  // Aportaciones this month (for ahorro)
   const monthAports=transactions.filter(t=>t.type==='fund_aport'&&String(t.date||'').startsWith(monthPrefix))
     .reduce((s,t)=>s+(t.amount||0),0);
-  // Ahorro = ingresos − gastos (if both present), else Δcash + aportaciones
   const aho=_MC.aho;
-
-  // Has any meaningful data?
   const hasData=Object.keys(accounts_data).length>0||Object.keys(funds_data).some(k=>funds_data[k].vl>0)
     ||acc>0||ing>0||gas>0;
   return{
@@ -573,17 +436,6 @@ function buildLiveRecord(year,month){
     isLive:true,hasData,
   };
 }
-
-// ════════════════════════════════════════════
-// v110 · EL DASHBOARD SE QUEDABA CONGELADO
-// ════════════════════════════════════════════
-// _liveRecord (la foto del mes en curso: saldos, fondos, acciones) se construía
-// UNA sola vez, al cargar la página, y ya no se volvía a tocar. Actualizabas un
-// saldo — a mano o importando el extracto —, se guardaba correctamente, y el
-// dashboard seguía enseñando la foto del arranque hasta que recargabas.
-// Ese es el motivo de que bajaras el extracto y la liquidez no se moviera, y la
-// causa más probable de que tu suma a mano y la cifra de arriba no cuadraran:
-// no estabas comparando dos cálculos, estabas comparando dos momentos.
 function refreshLiveRecord(){
   if(!records.length){
     const n=new Date();
@@ -597,13 +449,6 @@ function refreshLiveRecord(){
   const built=buildLiveRecord(y,m);
   if(built&&built.hasData)_liveRecord=built;
 }
-// ════════════════════════════════════════════
-// v110 · CUADRE — CADA CIFRA CON SU FECHA
-// ════════════════════════════════════════════
-// Cuando tu suma a mano y la cifra de arriba no coinciden, el problema casi
-// nunca es la aritmética: es que estás sumando una foto distinta. Aquí está
-// TODO lo que entra en el total, una línea por posición, con el día en que se
-// tomó ese valor. Si algo sobra o falta, se ve a simple vista.
 let _cuadreOpen=false;
 try{_cuadreOpen=ALM.getItem('dlv_cuadreopen')==='1';}catch(e){fallo('_cuadreOpen',e)}
 function toggleCuadre(){
@@ -632,10 +477,6 @@ function cuadreFilas(){
   Object.entries(lr.debts_data||{}).forEach(([id,v])=>push('Deudas','debt',id,nom(cfg.debts,id),-(Number(v)||0)));
   return F;
 }
-// "X" no es 163,972: en España el punto son los miles. parseNum solo
-// acierta si hay coma decimal, así que aquí se resuelve el caso de los puntos.
-// "X" no es 163,972: en España el punto son los miles. parseNum solo
-// acierta si hay coma decimal, así que aquí se resuelve el caso de los puntos.
 function cuadreNum(t){
   const s=String(t||'').replace(/[^0-9.,-]/g,'');
   if(!s)return NaN;
@@ -643,10 +484,6 @@ function cuadreNum(t){
   if(/^-?\d{1,3}(\.\d{3})+$/.test(s)) return parseFloat(s.replace(/\./g,''));
   return parseFloat(s);
 }
-// v111 · Tus cifras, línea a línea. Preguntar "¿cuánto te sale a ti?" y dar un
-// número global no sirve de nada: hay que saber QUÉ línea es la que baila.
-// Aquí pegas tus valores y la app te dice exactamente cuál no cuadra y por qué
-// — casi siempre porque la suya es de hace dos días y la tuya es de hoy.
 let _cuadreMio={};
 function cuadreKey(x){return x.refType+':'+x.refId;}
 function cuadreFila(el){
@@ -769,7 +606,6 @@ function initDashSelectors(){
   if(!ysel) return;
   const years=[...new Set(records.map(r=>r.year))].sort((a,b)=>b-a);
   ysel.innerHTML=years.map(y=>`<option value="${y}">${y}</option>`).join('');
-  // Always default to latest record when dashViewIdx=-1
   if(dashViewIdx<0){
     const lr=last();
     ysel.value=lr.year;
@@ -777,25 +613,19 @@ function initDashSelectors(){
     if(msel) msel.value=lr.month;
   }
 }
-
-
 function setDashToLatest(){
   dashViewIdx=-1;
   initDashSelectors();
   renderKPIs();
 }
-
 function renderKPIsNoData(year,month){
-  // Update header to show the selected (empty) period
   const MN2=['Ene','Feb','Mar','Abr','May','Jun','Jul','Ago','Sep','Oct','Nov','Dic'];
   const label=MN2[month-1]+'-'+String(year).slice(2);
   const lbl=document.getElementById('dash-period-label');
   if(lbl) lbl.textContent=label+' · sin datos registrados';
   document.getElementById('hdr-pat').textContent='—';
   document.getElementById('hdr-date').textContent=label;
-
-  // Show empty state in KPI grid
-  const lr=last(); // for comparison reference
+  const lr=last();
   document.getElementById('kpi-grid').innerHTML=`
     <div style="grid-column:1/-1;padding:1.5rem;text-align:center;background:var(--surface);
       border-radius:var(--r);box-shadow:var(--shadow)">
@@ -816,16 +646,8 @@ function renderKPIsNoData(year,month){
         </button>
       </div>
     </div>`;
-
   document.getElementById('kpi-details').innerHTML='';
 }
-
-// v169 · TEXTOS QUE VIENEN DE FUERA, SIN HTML
-// Los conceptos del banco a veces los escribe otra persona: el de un Bizum o
-// una transferencia lo pone quien te paga. Esta app los pinta en pantalla, y
-// un concepto con «<» y «>» podía colar código en la página. Se cambian por
-// ‹ y ›, que se leen igual pero no son HTML: al cargar y antes de cada
-// guardado. Además, las listas que enseñan esos conceptos los escapan.
 const _CAMPOS_TXT=['name','desc','note','notes','nota','label','stockName','concepto','comentario'];
 function _saneaObj(o){
   if(!o||typeof o!=='object')return 0;
@@ -837,7 +659,6 @@ function sanearTextos(){
   let n=0;
   try{
     [incomeLog,expenseLog,transactions,reembolsos,brokerFlows,records].forEach(L=>{ if(Array.isArray(L))L.forEach(o=>{n+=_saneaObj(o);}); });
-    // v171 · números de cuenta, IBAN y NIF fuera de los conceptos (y de sus nombres de antes)
     [incomeLog,expenseLog].forEach(L=>{ if(Array.isArray(L))L.forEach(o=>{ if(!o)return;
       ['desc','name'].forEach(k=>{ if(typeof o[k]==='string'){ const t=tapaCuentas(o[k]); if(t!==o[k]){o[k]=t;n++;} } });
       if(Array.isArray(o.alias))o.alias=o.alias.map(a=>{ const t=tapaCuentas(a); if(t!==a)n++; return t; });
@@ -861,13 +682,10 @@ function save(){
     ALM.setItem('dlv_brokerflows',JSON.stringify(brokerFlows));
     ALM.setItem('dlv_reembolsos',JSON.stringify(reembolsos));
     ALM.setItem('dlv_personal',JSON.stringify(personal));
-    // v133 · Cuándo cambiaron por última vez los datos de ESTE aparato. Sirve
-    // para avisar si vas a restaurar encima un archivo más viejo que ellos.
     ALM.setItem('dlv_lastchange',new Date().toISOString());
     _saveFailed=false;
   }catch(e){
     console.warn('save error',e);
-    // Sin esto el fallo era mudo: seguías trabajando creyendo que se guardaba.
     if(!_saveFailed){
       _saveFailed=true;
       const quota=/quota|exceeded|full|NS_ERROR_DOM_QUOTA/i.test(String(e&&(e.name+' '+e.message)));
@@ -879,8 +697,6 @@ function save(){
   }
 }
 let _saveFailed=false;
-
-// ─── BACKUP: export / import all data to a file ──────────────────────
 function exportData(){
   const data={
     _app:'DisfrutaLaVida-Patrimonio',
@@ -893,9 +709,6 @@ function exportData(){
   const blob=new Blob([JSON.stringify(data,null,2)],{type:'application/json'});
   const url=URL.createObjectURL(blob);
   const a=document.createElement('a');
-  // v133 · Antes solo llevaba la fecha: dos copias el mismo día chocaban y el
-  // sistema las renombraba a "-1", con lo que ya no se sabía cuál era la buena.
-  // Con hora y nombre de aparato, el orden alfabético ES el orden cronológico.
   const _d=new Date(), _p=n=>String(n).padStart(2,'0');
   const today=_d.getFullYear()+'-'+_p(_d.getMonth()+1)+'-'+_p(_d.getDate())+
     '_'+_p(_d.getHours())+_p(_d.getMinutes())+
@@ -911,8 +724,6 @@ function exportData(){
   renderBackupReminder();
   toast('Archivo de datos generado: patrimonio_datos_'+today+'.json');
 }
-
-// Days-since-last-backup reminder banner
 function renderBackupReminder(){
   const el=document.getElementById('backup-reminder');
   if(!el)return;
@@ -927,8 +738,6 @@ function renderBackupReminder(){
   const warn=days>14?' ⚠ Haz copia':'';
   el.innerHTML='— <span style="color:'+color+'">última copia hace '+(days===0?'hoy':days+' día'+(days!==1?'s':''))+warn+'</span>';
 }
-
-// Merge a file into current data (by id, incoming wins on conflict) — no data loss
 function mergeData(ev){
   const file=ev.target.files&&ev.target.files[0];
   if(!file)return;
@@ -966,7 +775,6 @@ function mergeData(ev){
       if(data.personal)setPersonal(data.personal,'merge');
       migrateFundIdent();
       if(data.soldStocks)soldStocks=new Set([...soldStocks,...data.soldStocks]);
-      // Merge cfg lists (stocks, funds, accounts, brokers, gastos_fijos) by id
       if(data.cfg){
         ['stocks','funds','accounts','brokers','gastos_fijos'].forEach(k=>{
           cfg[k]=mergeById(cfg[k]||[],data.cfg[k]||[]);
@@ -982,8 +790,6 @@ function mergeData(ev){
   };
   reader.readAsText(file);
 }
-
-// Dark mode
 function toggleDark(){
   const on=document.body.classList.toggle('dark');
   try{ALM.setItem('dlv_dark',on?'1':'0');}catch(e){fallo('ALM.setItem',e)}
@@ -1026,10 +832,6 @@ function applySectionVisuals(){
   if(idiv)idiv.style.display=_incomeOpen?'block':'none';
   if(ibtn)ibtn.textContent=_incomeOpen?'▾ Ocultar ingresos':'▸ Ver / añadir ingresos';
 }
-
-// ─── DEGIRO portfolio CSV import ─────────────────────────────────────
-
-// ─── BANK movements CSV import (Bankinter / Trade Republic) ──────────
 const BANK_EXP_RULES=[
   [/mercadona|consum|carrefour|lidl|aldi|supercor|alcampo|corte ingles|hipercor|charter|mas y mas|dialprix|coviran|\bspar\b|panaderia|fruteria|carniceria|pescaderia/i,'alimentacion'],
   [/endesa|curenerg|iberdrola|naturgy|repsol luz|electrica|edp|holaluz|totalenergies|som energia|recibo energ[ií]a/i,'luz'],
@@ -1045,33 +847,13 @@ const BANK_EXP_RULES=[
   [/hotel|booking|airbnb|iberia|vueling|ryanair/i,'viaje'],
   [/netflix|spotify|loterias|apuestas|estanco|amazon prime|surfshark|claude|chatgpt|google one|itunes|apple|disney/i,'ocio'],
 ];
-// v169 · Quién te paga la nómina ya no va aquí: está en tus datos (titular).
 const BANK_INC_RULES=[
   [/nomin/i,'nomina'],
   [/prestaciones seguridad soci|prestaciones s\.s|incapacidad|inss/i,'ipt'],
   [/dividend/i,'dividendo'],
-  // v170 · la remunerada de Openbank paga los intereses como «LIQUIDACION CUENTA …»
   [/ints|interes|interest|rendimiento|liquidaci[oó]n\s+(?:de\s+)?(?:intereses|cuenta)/i,'rend'],
 ];
-// v169 · Lo genérico. Tu nombre (las transferencias a ti mismo) y tus fondos
-// salen de tus datos: ver bankSkip() y titularCfg().
 const BANK_SKIP=/payout to transit|cash reward|buy trade|sell trade|\boperar\b|v\.m\.dia|trans inm\/|liq\. propia cta|outgoing transfer|incoming transfer|\btraspaso\b/i;
-// v168 · «traspaso» es como llaman los bancos al dinero que pasa entre dos
-// cuentas del mismo titular (de la corriente a la remunerada, por ejemplo):
-// no es ni ingreso ni gasto, como las transferencias a tu nombre.
-// ════════════════════════════════════════════════════════════════════
-// v169 · TUS DATOS PERSONALES, FUERA DEL CÓDIGO
-// ════════════════════════════════════════════════════════════════════
-// La app está en un repositorio público: cualquiera puede leer su código. Tu
-// nombre, tu fecha de nacimiento, tu declaración o los sitios donde compras
-// no pueden ir escritos en él. Ahora están en tus datos (cfg.titular y tus
-// reglas de categorías), que viajan en tus copias y no salen de tus aparatos:
-//   · propios:       cómo te nombran los bancos en las transferencias a ti
-//                    mismo («TRF. NOMBRE…»): no son ni ingreso ni gasto.
-//   · pagadores:     quién te paga la nómina, para reconocerla en el banco.
-//   · nominaIgnorar: palabras de la cabecera de tu nómina que no son conceptos.
-// En cada lista, un «?» vale por cualquier letra (por las tildes que algunos
-// bancos convierten en un símbolo raro).
 function titularCfg(){
   if(!cfg.titular||typeof cfg.titular!=='object')cfg.titular={};
   const t=cfg.titular;
@@ -1086,7 +868,6 @@ function _rxDeLista(L){
     .map(x=>x.replace(/[.*+^${}()|[\]\\\/]/g,'\\$&').replace(/\?/g,'.').replace(/\s+/g,'\\s?'));
   return v.length?new RegExp(v.join('|'),'i'):null;
 }
-// palabras que no distinguen a un fondo de otro
 const _FONDO_COMUN=/^(fondo|fund|fondos|plan|planes|pensiones|pension|cartera|indexado|index|global|internacional|renta|bolsa|ahorro|mixto|fi|fp)$/;
 let _rxCache={k:null};
 function _rxTitular(){
@@ -1099,20 +880,14 @@ function _rxTitular(){
   const nom=String(t.nombre||'').trim(), aps=String(t.apellidos||'').trim().split(/\s+/).filter(Boolean);
   const propios=t.propios.slice(); if(nom&&aps[0])propios.push(nom+' '+aps[0]);
   const fichas=[nom].concat(aps).filter(x=>x&&x.length>=3);
-  // v170 · Muchos bancos ponen primero los apellidos: «TRANSFERENCIA DE
-  // APELLIDO1 APELLIDO2 NOMBRE». También es tuyo si sale tu primer apellido y,
-  // a una o dos palabras, tu nombre.
   const esc=x=>_sinTilde(x).replace(/[.*+?^${}()|[\]\\\/]/g,'\\$&');
   const alReves=(nom.length>=3&&aps[0]&&aps[0].length>=3)?new RegExp('\\b'+esc(aps[0])+'(?:\\s+\\S+){0,2}?\\s+'+esc(nom)+'\\b','i'):null;
-  // v170 · Y lo que va o viene de tus brókers («… XTB SPOLKA AKCYJNA …»,
-  // «FLATEXDEGIRO»): es dinero tuyo que cambia de sitio, no un ingreso ni un gasto.
   const rxB=brokers.map(w=>w.length<=3?'\\b'+esc(w)+'\\b':esc(w).replace(/\s+/g,'\\s?'));
   _rxCache={k,propios:_rxDeLista(propios),fondos:_rxDeLista(fondos),pagadores:_rxDeLista(t.pagadores),
     nomina:_rxDeLista(t.nominaIgnorar.concat(fichas)),alReves,brokers:rxB.length?new RegExp(rxB.join('|'),'i'):null,
-    traspasos:new Set((t.traspasos||[]).map(_normTraspaso).filter(x=>x.length>=3))};   // v171
+    traspasos:new Set((t.traspasos||[]).map(_normTraspaso).filter(x=>x.length>=3))};
   return _rxCache;
 }
-// ¿Es un traspaso entre tus cuentas o hacia tus fondos? No es ni ingreso ni gasto.
 function _sinTilde(x){ return String(x||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase(); }
 function bankSkip(s){
   if(BANK_SKIP.test(s))return true;
@@ -1120,7 +895,6 @@ function bankSkip(s){
   if((R.propios&&R.propios.test(s))||(R.fondos&&R.fondos.test(s)))return true;
   const n=_sinTilde(s);
   if((R.alReves&&R.alReves.test(n))||(R.brokers&&R.brokers.test(n)))return true;
-  // v171 · los conceptos que marcaste como traspaso en un movimiento
   return !!(R.traspasos&&R.traspasos.size&&R.traspasos.has(_normTraspaso(s)));
 }
 function _nomIgnora(s){ const R=_rxTitular(); return !!(R.nomina&&R.nomina.test(s)); }
@@ -1133,9 +907,6 @@ function setTitular(o){
   _rxCache={k:null};
   return t;
 }
-// v171 · «Es un traspaso»: el apunte sale del libro y su concepto (y el que
-// traía del banco, si lo renombraste) queda como regla, para que el siguiente
-// extracto no lo vuelva a meter como ingreso o gasto.
 function marcarTraspaso(t,id){
   const esI=(t==='i');
   const L=esI?incomeLog:expenseLog, x=L.find(e=>e.id===id);
@@ -1150,8 +921,6 @@ function marcarTraspaso(t,id){
   save();
   return true;
 }
-// El archivo de ajustes personales: tu nombre y tus reglas, para cargarlo una
-// vez en cada aparato. Solo rellena lo que falta: nunca pisa lo que ya tienes.
 function aplicarAjustesPersonales(j){
   if(!j||j._tipo!=='dlv-ajustes-personales')return {err:'No es un archivo de ajustes personales.'};
   const r={titular:0,reglas:0,pension:0,decl:0};
@@ -1204,7 +973,6 @@ function delCustomCat(key){
 function renderCatRules(){
   const sel=document.getElementById('cr-cat');
   if(sel){const cur=sel.value;sel.innerHTML=Object.entries(CAT_LABELS).map(([k,v])=>'<option value="'+k+'">'+v+'</option>').join('');if(cur&&CAT_LABELS[cur])sel.value=cur;}
-  // list of user-created categories (deletable)
   const cc=document.getElementById('cc-list');
   if(cc){const keys=Object.keys(cfg.customCats||{});
     cc.innerHTML=keys.length?('Tus categorías: '+keys.map(k=>'<span style="display:inline-block;background:var(--surface2);border:1px solid var(--border);border-radius:10px;padding:1px 8px;margin:2px;font-size:11px">'+CAT_LABELS[k]+' <a href="#" onclick="event.preventDefault();delCustomCat(\''+k+'\')" style="color:var(--red);text-decoration:none">✕</a></span>').join('')):'';
@@ -1229,10 +997,6 @@ function delCatRule(i){
   if(!cfg.catRules)return;
   cfg.catRules.splice(i,1);save();renderCatRules();toast('Regla eliminada');
 }
-// v171 · Números de cuenta, IBAN y NIF dentro de los conceptos: se dejan solo
-// los cuatro últimos dígitos. No sirven para nada en la app y no deben viajar
-// en las copias ni verse en una captura. Se aplica al importar, al guardar y en
-// la clave que detecta duplicados, así que lo ya guardado y lo nuevo casan.
 function tapaCuentas(s){
   if(typeof s!=='string'||!/\d{4}/.test(s))return s;
   return s
@@ -1240,8 +1004,6 @@ function tapaCuentas(s){
     .replace(/(^|[^0-9A-Za-z])(\d(?:[ .\-]?\d){9,})([A-Z]?)(?=$|[^0-9A-Za-z])/g,(m,a,b,c)=>a+'····'+b.replace(/\D/g,'').slice(-4)+c)
     .replace(/\b\d{8}[TRWAGMYFPDXBNJZSQVHLCKE]\b/g,'········');
 }
-// v171 · Un concepto que marcaste como traspaso se reconoce aunque cambien sus
-// números (fechas, referencias): sin tildes, sin cifras y sin signos.
 function _normTraspaso(s){
   return _sinTilde(tapaCuentas(String(s||''))).replace(/[0-9·]+/g,' ').replace(/[^a-z ]+/g,' ').replace(/\s+/g,' ').trim();
 }
@@ -1259,30 +1021,12 @@ function parseNum(s){
   if(s==null)return NaN;
   if(typeof s==='number')return s;
   s=String(s).trim(); if(!s)return NaN;
-  if(s.indexOf(',')>=0){ // has comma
-    if(s.lastIndexOf(',')>s.lastIndexOf('.')) return parseFloat(s.replace(/\./g,'').replace(',','.')); // European: 1.234,56
-    return parseFloat(s.replace(/,/g,'')); // en-US: 1,234.56
+  if(s.indexOf(',')>=0){
+    if(s.lastIndexOf(',')>s.lastIndexOf('.')) return parseFloat(s.replace(/\./g,'').replace(',','.'));
+    return parseFloat(s.replace(/,/g,''));
   }
-  return parseFloat(s); // dot-decimal or integer
+  return parseFloat(s);
 }
-// ════════════════════════════════════════════════════════════════════
-// v136 · EL EXTRACTO DEL BANCO, VENGA COMO VENGA
-// ════════════════════════════════════════════════════════════════════
-// Bankinter llama .xls a un archivo que muchas veces no es un Excel sino una
-// tabla de HTML con otro nombre. La versión anterior decidía por la extensión
-// y le pedía a la librería de Excel que leyera algo que no lo era, así que no
-// había manera: o lo convertías tú a CSV o no entraba.
-//
-// Ahora no se mira el nombre del archivo, se miran sus primeros bytes, que es
-// lo único que no miente:
-//
-//   "PK"            → un .xlsx (por dentro es un zip)
-//   D0 CF 11 E0     → un .xls de los de verdad (formato OLE de Microsoft)
-//   <table…>        → una página web disfrazada: se lee la tabla y ya está
-//   cualquier otra  → texto suelto: CSV, punto y coma, o tabulaciones
-//
-// Y como los bancos españoles siguen mandando acentos en ISO-8859-1, si el
-// texto sale con caracteres rotos se vuelve a decodificar en Windows-1252.
 function bankTexto(buf){
   const dec=et=>{try{return new TextDecoder(et,{fatal:false}).decode(buf);}catch(e){return null;}};
   let t=dec('utf-8');
@@ -1293,7 +1037,6 @@ function bankFilasHtml(txt){
   const doc=new DOMParser().parseFromString(txt,'text/html');
   const tablas=[...doc.querySelectorAll('table')];
   if(!tablas.length)throw new Error('el archivo es una página web pero no trae ninguna tabla');
-  // con tablas anidadas, la buena es siempre la que más filas tiene
   const t=tablas.slice().sort((a,b)=>b.rows.length-a.rows.length)[0];
   return [...t.rows].map(tr=>[...tr.cells].map(td=>
     String(td.textContent||'').replace(/\u00a0/g,' ').replace(/\s+/g,' ').trim()));
@@ -1301,8 +1044,6 @@ function bankFilasHtml(txt){
 function bankFilasTexto(txt){
   const L=txt.replace(/\r/g,'').split('\n').filter(l=>l.trim());
   if(!L.length)throw new Error('el archivo está vacío');
-  // el separador es el que más aparece en las primeras líneas, no el de la
-  // primera: los extractos traen un encabezado suelto antes de la tabla
   const muestra=L.slice(0,25);
   const cuenta=c=>muestra.reduce((n,l)=>n+(l.split(c).length-1),0);
   const delim=[';',',','\t'].map(c=>({c,n:cuenta(c)})).sort((a,b)=>b.n-a.n)[0];
@@ -1312,15 +1053,12 @@ function bankFilasTexto(txt){
 function bankFilasExcel(buf){
   if(typeof XLSX==='undefined')throw new Error('no se pudo cargar el lector de Excel');
   const wb=XLSX.read(buf,{type:'array',cellDates:true});
-  // la hoja buena es la que tiene más filas, no necesariamente la primera
   let mejor=null;
   wb.SheetNames.forEach(n=>{
     const f=XLSX.utils.sheet_to_json(wb.Sheets[n],{header:1,raw:true,defval:''});
     if(!mejor||f.length>mejor.length)mejor=f;
   });
   const p=n=>String(n).padStart(2,'0');
-  // todo a texto: processBankRows recorta y compara cadenas, y una celda de
-  // fecha o un número le harían saltar
   return (mejor||[]).map(r=>(r||[]).map(c=>{
     if(c==null)return '';
     if(c instanceof Date&&!isNaN(c))return c.getFullYear()+'-'+p(c.getMonth()+1)+'-'+p(c.getDate());
@@ -1328,41 +1066,21 @@ function bankFilasExcel(buf){
   }));
 }
 function bankFilas(buf){
-  const zip = buf[0]===0x50&&buf[1]===0x4B;                                    // PK
-  const ole = buf[0]===0xD0&&buf[1]===0xCF&&buf[2]===0x11&&buf[3]===0xE0;      // .xls real
+  const zip = buf[0]===0x50&&buf[1]===0x4B;
+  const ole = buf[0]===0xD0&&buf[1]===0xCF&&buf[2]===0x11&&buf[3]===0xE0;
   if(zip||ole)return bankFilasExcel(buf);
   const txt=bankTexto(buf);
   if(/<\s*table/i.test(txt))return bankFilasHtml(txt);
   return bankFilasTexto(txt);
 }
-// ════════════════════════════════════════════════════════════════════
-// v141 · EL EXTRACTO DE TRADE REPUBLIC, QUE VIENE EN PDF
-// ════════════════════════════════════════════════════════════════════
-// Trade Republic no da CSV ni Excel: da un PDF. El importador no leía PDFs y
-// por eso no había manera de subirlo. La app ya sabe leer PDFs —lo hace con
-// las nóminas—, así que aquí se reutiliza el mismo lector.
-//
-// El PDF tiene una trampa: cada movimiento ocupa TRES renglones, porque la
-// fecha se parte en dos ("08 sept" arriba, "2026" abajo) y el tipo también
-// ("Transacción con" / "tarjeta"). En medio va la línea con el concepto y los
-// importes. Así que no se lee renglón a renglón, se buscan tríos.
-//
-// Y hay otra trampa peor: el importe y el saldo salen como dos números
-// seguidos, sin decir cuál es entrada y cuál salida. Adivinarlo por la
-// columna sería frágil. Lo que no falla es el SALDO: si baja, fue un gasto;
-// si sube, un ingreso. La magnitud se toma del importe y el signo del saldo.
 const TR_MESES={ene:1,feb:2,mar:3,abr:4,may:5,jun:6,jul:7,ago:8,sep:9,sept:9,oct:10,nov:11,dic:12,
   jan:1,apr:4,aug:8,dec:12};
-// Con \b a los lados a propósito: sin el de la derecha, «Interés» se comía la
-// primera parte de «Interest payment» y el concepto quedaba en «t payment».
 const TR_TIPOS=/\b(?:transacci[oó]n con\s*tarjeta|transacci[oó]n con|tarjeta|inter[eé]s|transferencia|recompensa|comisi[oó]n|dividendo|recarga|reembolso)\b/gi;
 const TR_INGRESO=/inter[eé]s|recompensa|dividendo|abono|ingreso|incoming/i;
-
 function trEsExtracto(L){
   return L.some(x=>/TRANSACCIONES DE CUENTA/i.test(x))
       || (L.some(x=>/trade republic/i.test(x))&&L.some(x=>/SALIDA DE|ENTRADA DE/i.test(x)));
 }
-// Todos los importes de una línea, en orden. El último siempre es el saldo.
 function trImportes(s){
   const m=String(s||'').match(/-?\d{1,3}(?:\.\d{3})*,\d{2}\s*€/g);
   return m?m.map(x=>parseNum(x.replace('€','').trim())):[];
@@ -1370,19 +1088,15 @@ function trImportes(s){
 function trExtractoFilas(lines){
   const L=(lines||[]).map(x=>String(x||'').replace(/ /g,' ').replace(/\s+/g,' ').trim());
   if(!trEsExtracto(L))return null;
-  // el saldo de partida sale del resumen de arriba: sin él, el primer
-  // movimiento no tendría con qué comparar y no sabríamos su signo
   let saldoPrev=null;
   const resumen=L.find(x=>/^cuenta corriente\b/i.test(x));
   if(resumen){ const n=trImportes(resumen); if(n.length)saldoPrev=n[0]; }
-
   const MES='(?:ene|feb|mar|abr|may|jun|jul|ago|sept|sep|oct|nov|dic|jan|apr|aug|dec)';
   const reDia=new RegExp('^(\\d{1,2})\\s+('+MES+')\\.?\\s*(.*)$','i');
   const reAnio=/^(\d{4})\b\s*(.*)$/;
   const filas=[['Fecha','Tipo','Descripción','Entrada de dinero','Salida de dinero','Saldo']];
   const p2=n=>String(n).padStart(2,'0');
   const esp=v=>Math.abs(v).toFixed(2).replace('.',',');
-
   let i=0;
   while(i<L.length){
     const m=reDia.exec(L[i]);
@@ -1390,38 +1104,32 @@ function trExtractoFilas(lines){
     const mes=TR_MESES[String(m[2]).toLowerCase()];
     if(!mes){ i++; continue; }
     const extra1=m[3]||'';
-    // la línea de los números, en los tres renglones siguientes
     let j=-1, nums=null;
     for(let k=i+1;k<Math.min(i+4,L.length);k++){
       const n=trImportes(L[k]);
       if(n.length>=1){ j=k; nums=n; break; }
     }
     if(j<0){ i++; continue; }
-    // y el año, justo después
     let anio=null, extra2='';
     for(let k=j+1;k<Math.min(j+3,L.length);k++){
       const a=reAnio.exec(L[k]);
       if(a){ anio=a[1]; extra2=a[2]||''; break; }
     }
     if(!anio){ i=j+1; continue; }
-
     const saldo=nums[nums.length-1];
     const explicito=nums.length>=2?Math.abs(nums[nums.length-2]):null;
-    // el concepto es la línea de los números sin los números
     let desc=L[j].replace(/-?\d{1,3}(?:\.\d{3})*,\d{2}\s*€/g,'').trim();
     const tipoTxt=(extra1+' '+desc+' '+extra2);
     const tipo=(tipoTxt.match(TR_TIPOS)||[]).join(' ').replace(/\s+/g,' ').trim();
     desc=desc.replace(TR_TIPOS,'').replace(/\s+/g,' ').trim();
     if(desc.length<3) desc=(extra1+' '+extra2).replace(TR_TIPOS,'').replace(/\s+/g,' ').trim();
     if(!desc) desc=tipo||'Movimiento';
-
     let signo=0;
     if(saldoPrev!=null&&isFinite(saldo)) signo=(saldo>saldoPrev)?1:((saldo<saldoPrev)?-1:0);
     if(!signo) signo=TR_INGRESO.test(tipoTxt)?1:-1;
     const imp=(explicito!=null?explicito:Math.abs(saldo-(saldoPrev==null?saldo:saldoPrev)));
     saldoPrev=saldo;
     if(!(imp>0)){ i=j+1; continue; }
-
     filas.push([p2(m[1])+'/'+p2(mes)+'/'+anio, tipo, desc,
       signo>0?esp(imp):'', signo<0?esp(imp):'',
       isFinite(saldo)?esp(saldo):'']);
@@ -1429,34 +1137,11 @@ function trExtractoFilas(lines){
   }
   return filas.length>1?filas:null;
 }
-// ════════════════════════════════════════════════════════════════════
-// v168 · EL EXTRACTO DE OPENBANK, QUE VIENE EN PDF
-// ════════════════════════════════════════════════════════════════════
-// Openbank da los movimientos en un PDF con forma de certificado («HACE
-// CONSTAR: … se realizaron los siguientes movimientos») y una tabla de cinco
-// columnas: fecha de operación, fecha valor, concepto, importe y saldo.
-//
-// No se puede leer renglón a renglón como el de Trade Republic: el concepto
-// ocupa dos renglones, o más, y va centrado en su celda, medio por encima de
-// la línea de las fechas y los importes y medio por debajo. Con dos
-// movimientos seguidos, el renglón de abajo de uno y el de arriba del
-// siguiente quedan juntos, y por el orden no se sabe de quién es cada uno.
-// Se sabe por la posición en la página: cada movimiento tiene tantos renglones
-// de concepto por encima de su línea como por debajo.
-//
-// El PDF dice además de qué cuenta es (corriente o remunerada, y su número), y
-// con eso se propone bien adónde va el saldo: a esa cuenta de Openbank, o a una
-// nueva con su nombre si todavía no la tienes en la app.
-// v170 · También la descarga «Cuentas - Movimientos» de la web y de la app
-// (una hoja por cuenta, con «Lista de Movimientos»)
 function obEsExtracto(L){
   const T=(L||[]).join('\n');
   return /open\s?bank/i.test(T)&&/hace constar|siguientes movimientos|lista de movimientos|cuentas\s*-\s*movimientos/i.test(T)&&
     (L||[]).some(x=>/concepto/i.test(x)&&/importe/i.test(x)&&/saldo/i.test(x));
 }
-// «1.000,00 EUR», «-25,00 EUR» o «25,00- EUR» → número; cualquier otra cosa → null
-// v170 · La descarga «Cuentas - Movimientos» los trae con punto y sin miles:
-// «-12.50», «300.0», «1000.0». Un número sin decimales («0073») no es importe.
 function obImporte(s){
   const t=String(s||'').replace(/\s+/g,' ').trim();
   let m=/^([-−+]?)\s*(\d{1,3}(?:\.\d{3})+|\d+),(\d{2})\s*(-?)\s*(?:EUR|€)?$/i.exec(t);
@@ -1471,8 +1156,6 @@ function obImporte(s){
   }
   return null;
 }
-// Los trozos de una línea, con el signo o el «EUR» pegados a su número si el
-// PDF los trae sueltos
 function obCeldas(items){
   const out=[];
   items.forEach(o=>{
@@ -1488,7 +1171,6 @@ function obExtractoFilas(items){
   const IT=(items||[]).filter(o=>o&&String(o.s||'').trim());
   const texto=IT.map(o=>String(o.s).trim()).join(' ').replace(/\s+/g,' ');
   if(!/open\s?bank/i.test(texto))return null;
-  // de qué cuenta es: «la Cuenta (CUENTA CORRIENTE OPEN) 0073 0100 …»
   let tipo='Cuenta', fin4='';
   const mc=/la cuenta\s*\(([^)]{2,60})\)\s*((?:[A-Z]{2}\d{2})?[\d ]{8,40})/i.exec(texto);
   if(mc){
@@ -1496,9 +1178,6 @@ function obExtractoFilas(items){
     if(t)tipo=t.charAt(0).toUpperCase()+t.slice(1);
     fin4=mc[2].replace(/\D/g,'').slice(-4);
   }
-  // v170 · En la descarga «Cuentas - Movimientos» la cuenta viene en la
-  // cabecera: «Número de Cuenta: ES.. …», «Descripción: CTA CORRIENTE OPEN»
-  // (la remunerada la trae vacía) y el saldo de ese momento
   let saldoCab=null;
   if(!fin4){
     const mn=/n[úu]mero de cuenta:?\s*((?:[A-Z]{2}\d{2})?[\d ]{8,40})/i.exec(texto);
@@ -1516,17 +1195,14 @@ function obExtractoFilas(items){
   const filas=[];
   const paginas=[...new Set(IT.map(o=>o.p))].sort((a,b)=>a-b);
   for(const p of paginas){
-    // renglones: los trozos que están a la misma altura
     const R=[];
     IT.filter(o=>o.p===p).sort((a,b)=>b.y-a.y||a.x-b.x).forEach(o=>{
       const r=R.find(r=>Math.abs(r.y-o.y)<1);
       if(r)r.it.push(o); else R.push({y:o.y,it:[o]});
     });
     R.forEach(r=>r.it.sort((a,b)=>a.x-b.x));
-    // la cabecera de la tabla: lo que hay por encima no es de la tabla
     const cab=R.find(r=>r.it.some(o=>/^concepto$/i.test(String(o.s).trim()))&&r.it.some(o=>/^importe$/i.test(String(o.s).trim())));
     const techo=cab?cab.y-1:Infinity;
-    // cada línea con su fecha y dos importes (el del movimiento y el saldo) es un movimiento
     const A=[];
     R.forEach(r=>{
       if(r.y>techo)return;
@@ -1540,7 +1216,6 @@ function obExtractoFilas(items){
         finFechas:Math.max(...fechas.slice(0,2).map(c=>c.x+c.w)),iniImp:imp.x,lin:[]});
     });
     if(!A.length)continue;
-    // los renglones del concepto: lo que cae entre las fechas y los importes
     const desde=Math.max(...A.map(a=>a.finFechas))-1, hasta=Math.min(...A.map(a=>a.iniImp))-0.5;
     const C=[];
     R.forEach(r=>{
@@ -1550,14 +1225,11 @@ function obExtractoFilas(items){
       if(s)C.push({y:r.y,s,h:Math.max(0,...t.map(o=>o.h||0))});
     });
     const hs=C.map(c=>c.h).filter(v=>v>0).sort((a,b)=>a-b);
-    const salto=(hs.length?hs[hs.length>>1]:8.2)*1.2;     // de un renglón al siguiente
+    const salto=(hs.length?hs[hs.length>>1]:8.2)*1.2;
     A.sort((a,b)=>b.y-a.y); C.sort((a,b)=>b.y-a.y);
-    // De arriba abajo: los renglones que hay entre dos movimientos son primero
-    // los de debajo del de arriba (tantos como tenía por encima) y luego los de
-    // encima del de abajo. Si son impares, uno va en la misma línea.
     const reparto=()=>{
       let i=0;
-      while(i<C.length&&C[i].y-A[0].y>salto*4)i++;      // muy por encima: no es de la tabla
+      while(i<C.length&&C[i].y-A[0].y>salto*4)i++;
       for(let k=0;k<A.length;k++){
         const a=A[k], enc=[];
         while(i<C.length&&C[i].y>a.y+0.75){enc.push(C[i]);i++;}
@@ -1577,7 +1249,6 @@ function obExtractoFilas(items){
       return true;
     };
     if(!reparto()){
-      // si la cuenta no cuadra (otra maquetación), cada renglón con el movimiento más cercano
       A.forEach(a=>{a.lin=[];});
       C.forEach(c=>{
         let mejor=null, d=Infinity;
@@ -1590,9 +1261,6 @@ function obExtractoFilas(items){
       filas.push(a);
     });
   }
-  // De más antiguo a más reciente: así el saldo final es el de la última fila
-  // aunque haya dos movimientos el mismo día. El orden del PDF se deduce de la
-  // aritmética del saldo, y si no basta, de las fechas.
   let desc=0, asc=0;
   for(let k=0;k+1<filas.length;k++){
     const a=filas[k], b=filas[k+1];
@@ -1607,13 +1275,7 @@ function obExtractoFilas(items){
   filas.forEach(a=>out.push([dma(a.fo),dma(a.fv),a.c||'Movimiento',esp(a.imp),esp(a.sal)]));
   return {filas:out,cuenta};
 }
-// El PDF, por el mismo lector que ya usan las nóminas
-// v142 · isTR de más abajo mira las columnas del CSV de Trade Republic, que el
-// PDF no tiene: sin esta marca, el saldo de TR se ofrecía por defecto a la
-// cuenta del otro banco y bastaba con darle a Enter para meterlo donde no era.
 let _bankTR=false;
-// v168 · El banco y la cuenta del extracto, cuando el propio archivo lo dice
-// (el PDF de Openbank lo dice): con eso se propone bien adónde va el saldo.
 let _bankHint=null;
 async function bankFilasPdf(file){
   await loadPdfJs();
@@ -1629,7 +1291,6 @@ async function bankFilasPdf(file){
   throw new Error('es un PDF pero no reconozco el formato. Sé leer los extractos en PDF de Trade Republic y de Openbank; '+
     'si es de otro banco, pide el CSV o el Excel');
 }
-
 function importBankCsv(ev){
   const file=ev.target.files&&ev.target.files[0];
   if(!file)return;
@@ -1638,11 +1299,8 @@ function importBankCsv(ev){
     try{
       const buf=new Uint8Array(e.target.result);
       _bankTR=false; _bankHint=null;
-      // v141 · "%PDF" al principio: hay que pasar por el lector de PDF, que es
-      // asíncrono y se descarga la primera vez que se usa.
       const esPdf=buf[0]===0x25&&buf[1]===0x50&&buf[2]===0x44&&buf[3]===0x46;
       if(esPdf)toast('Leyendo el PDF…');
-      // v169 · si en realidad es de DEGIRO o un histórico de un fondo, va a su sitio
       if(!esPdf&&archivoNoBanco(bankTexto(buf),buf,file.name,file.lastModified)){ ev.target.value=''; return; }
       const filas=esPdf?await bankFilasPdf(file):bankFilas(buf);
       if(!filas||!filas.length)throw new Error('no he encontrado ninguna fila');
@@ -1659,20 +1317,6 @@ function importBankCsv(ev){
   reader.onerror=function(){toast('No se pudo abrir el archivo');ev.target.value='';};
   reader.readAsArrayBuffer(file);
 }
-
-// ════════════════════════════════════════════
-// v110 · EL EXTRACTO TRAE EL SALDO Y SE TIRABA
-// ════════════════════════════════════════════
-// Descargabas el extracto, se importaban los movimientos, y la liquidez de la
-// cuenta seguía con el saldo de la última vez que lo tecleaste a mano. El dato
-// estaba en el CSV, en la columna "Saldo", y no lo miraba nadie.
-// v119 · Bankinter descarga los movimientos del MÁS RECIENTE al más antiguo, y
-// el saldo va bajando según lees hacia abajo. Coger "la última fila con la
-// fecha más alta" daba el saldo de la operación más antigua de ese día: con
-// tres movimientos el 27/08 proponía X€ cuando el saldo real era
-// X€. El orden no se adivina por el banco: se deduce de la aritmética
-// del propio saldo, que no falla — saldo − importe del mismo apunte tiene que
-// dar el saldo del apunte contiguo.
 function bankOrden(rows,hi,idxDate,idxAmt,idxS){
   let desc=0,asc=0;
   for(let i=hi+1;i+1<rows.length;i++){
@@ -1685,7 +1329,6 @@ function bankOrden(rows,hi,idxDate,idxAmt,idxS){
   }
   if(desc>asc&&desc>=2)return 'desc';
   if(asc>desc&&asc>=2)return 'asc';
-  // sin aritmética suficiente, mirar las fechas de los extremos
   const p=bankDateISO(rows[hi+1]&&rows[hi+1][idxDate>=0?idxDate:0]);
   const u=bankDateISO(rows[rows.length-1]&&rows[rows.length-1][idxDate>=0?idxDate:0]);
   return (p&&u&&p>u)?'desc':'asc';
@@ -1699,33 +1342,22 @@ function bankSaldoFinal(rows,hi,header,idxDate,idxAmt){
     const r=rows[i]; if(!r||r.length<=idxS)continue;
     const d=bankDateISO(r[idxDate>=0?idxDate:0]); if(!d)continue;
     const v=parseNum(r[idxS]); if(!isFinite(v))continue;
-    // en un archivo descendente, la fila MÁS ARRIBA de la fecha más alta es la
-    // más reciente; en uno ascendente, la más abajo
     const mejor=!best||d>best.date||(d===best.date&&(orden==='desc'?i<best.i:i>best.i));
     if(mejor) best={date:d,saldo:v,i,orden};
   }
   return best;
 }
-// v145 · Esto devolvía SIEMPRE una cuenta: si no reconocía el banco, la
 function bankGuessAccountInfo(isTR){
   const A=cfg.accounts||[];
-  // v168 · Si el propio extracto dice de qué banco y de qué cuenta es (el PDF
-  // de Openbank lo dice), solo se proponen cuentas de ESE banco. Sin esto se
-  // proponía la primera cuyo nombre sonara a banco, y el saldo de Openbank iba
-  // a parar a «EVO / Bankinter». Si esa cuenta no está en la app, se propone
-  // crearla con su nombre: «Openbank · Cuenta corriente».
   const H=isTR?null:_bankHint;
   if(H){
     const banco=new RegExp(H.patron||H.banco,'i');
-    // la que ya quedó ligada a ese número de cuenta otra vez
     const ligada=H.fin4?A.find(a=>a.fin4===H.fin4):null;
     if(ligada)return {acc:ligada,seguro:true};
     const del=A.filter(a=>banco.test(a.name||'')&&!(a.fin4&&H.fin4&&a.fin4!==H.fin4));
-    // la de su tipo: «corriente», «remunerada»…
     const palabra=String(H.tipo||'').toLowerCase().replace(/^cuenta\s*/,'').split(/\s+/)[0]||'';
     const delTipo=palabra?del.find(a=>String(a.name||'').toLowerCase().indexOf(palabra)>=0):null;
     if(delTipo)return {acc:delTipo,seguro:true};
-    // o la única de ese banco, si su nombre no dice que sea de otro tipo
     const OTRO=/corriente|remunerada|ahorro|n[oó]mina|plazo|dep[oó]sito/i;
     if(del.length===1&&!OTRO.test(del[0].name||''))return {acc:del[0],seguro:true};
     return {acc:null,seguro:false,nuevo:H.nombre};
@@ -1736,8 +1368,6 @@ function bankGuessAccountInfo(isTR){
   const otra=A.find(a=>!/efectivo|casa|metálico/i.test(a.name||''))||A[0]||null;
   return {acc:otra,seguro:false};
 }
-// Nunca se adivina la cuenta a solas: un saldo puesto en la cuenta equivocada
-// es peor que no ponerlo. Se propone la más probable y decides tú.
 function bankAplicarSaldo(info,isTR){
   if(!info)return false;
   if(!cfg.accounts)cfg.accounts=[];
@@ -1746,8 +1376,6 @@ function bankAplicarSaldo(info,isTR){
   const H=isTR?null:_bankHint;
   if(!A.length&&!g.nuevo)return false;
   const gi=Math.max(0,A.indexOf(g.acc));
-  // v168 · cuando el extracto es de una cuenta que aún no está en la app, la
-  // última opción es crearla con su nombre
   const nNuevo=g.nuevo?A.length+1:0;
   const lista=A.map((a,n)=>{
     const e=getBalanceEntries('acc',a.id)[0];
@@ -1774,7 +1402,6 @@ function bankAplicarSaldo(info,isTR){
   }else{
     if(!(n>=1&&n<=A.length)){toast('Ese número de cuenta no existe: no he tocado la liquidez.');return false;}
     acc=A[n-1];
-    // la cuenta de ese banco queda ligada a ese número: el próximo extracto va solo
     if(H&&H.fin4&&!acc.fin4&&new RegExp(H.patron||H.banco,'i').test(acc.name||'')&&!A.some(a=>a.fin4===H.fin4))acc.fin4=H.fin4;
   }
   const e0=getBalanceEntries('acc',acc.id)[0];
@@ -1804,34 +1431,18 @@ function processBankRows(rows){
       const idxAmt=header.findIndex(c=>/^amount$/.test(c)||/importe/.test(c));
       const idxIn=header.findIndex(c=>/entrada/i.test(c));
       const idxOut=header.findIndex(c=>/salida/i.test(c));
-      const saldoInfo=bankSaldoFinal(rows,hi,header,idxDate,idxAmt>=0?idxAmt:3); // v110/v119
-      // v109 · El antiduplicados comparaba la clave del apunte GUARDADO (nombre ya
-      // pasado por cleanDesc) contra la del CSV EN CRUDO. "RCBO. ENDESA ENERGIA"
-      // frente a "ENDESA ENERGIA" son claves distintas, así que cada importación
-      // repetía todas las domiciliaciones y las nóminas. Ahora se indexan ambas
-      // formas y la fila nueva se comprueba contra las dos.
-      // v145 · Antes esto era un conjunto de claves: si la clave existía, la
-      // fila se descartaba. Pero dos compras iguales el mismo día por el mismo
-      // importe son un caso normal — dos cafés, dos veces al estanco — y la
-      // segunda se perdía en silencio. Ahora cada apunte guardado se puede
-      // gastar UNA vez: si tienes uno y el extracto trae dos, entra el que
-      // falta; si el extracto trae los mismos que ya tienes, no entra ninguno.
+      const saldoInfo=bankSaldoFinal(rows,hi,header,idxDate,idxAmt>=0?idxAmt:3);
       const _entradas=[], _idx=new Map();
       const _claves=(kind,date,amt,raw)=>{
         const bruto=dedupKey(kind,date,amt,raw);
         const limpio=dedupKey(kind,date,amt,cleanDesc(raw)||raw);
         return limpio===bruto?[bruto]:[bruto,limpio];
       };
-      // v161 · además de por descripción, cada apunte queda localizable por
-      // día e importe: si lo anotaste a mano con otra descripción, el extracto
-      // no tiene por qué saberlo, pero el día y el importe sí coinciden.
       const _porFI=new Map();
       const _registrar=(kind,date,amt,raw,alias)=>{
         const e={usado:false};
         const fk=kind+'|'+date+'|'+Math.round(amt*100);
         if(!_porFI.has(fk))_porFI.set(fk,[]); _porFI.get(fk).push(e);
-        // v164 · también por el nombre con el que vino del banco, si se lo
-        // cambiaste después (alias): si no, el siguiente extracto lo volvía a meter
         [raw].concat(alias||[]).forEach(r=>_claves(kind,date,amt,r).forEach(k=>{
           if(!_idx.has(k))_idx.set(k,[]);
           if(!_idx.get(k).includes(e))_idx.get(k).push(e);
@@ -1840,7 +1451,6 @@ function processBankRows(rows){
       };
       incomeLog.forEach(x=>_registrar('i',x.date,x.amt,x.desc||'',x.alias));
       expenseLog.forEach(x=>_registrar('e',x.date,x.amt,x.name||'',x.alias));
-      // «gastar» un apunte ya guardado: solo entonces la fila es un duplicado
       const yaEsta=(kind,date,amt,raw)=>{
         for(const k of _claves(kind,date,amt,raw)){
           const arr=_idx.get(k); if(!arr)continue;
@@ -1849,9 +1459,9 @@ function processBankRows(rows){
         }
         return false;
       };
-      const marcar=()=>{};   // lo que entra nuevo ya no bloquea a su gemelo
+      const marcar=()=>{};
       let addI=0,addE=0,skip=0,dup=0;const newInc=[],newExp=[];const skippedNames=[];
-      const dupDetalle=[];   // para poder decirte CUÁLES se han quedado fuera
+      const dupDetalle=[];
       for(let i=hi+1;i<rows.length;i++){
         const r=rows[i];if(!r||r.length<2)continue;
         const date=bankDateISO(r[idxDate>=0?idxDate:0]);
@@ -1860,14 +1470,11 @@ function processBankRows(rows){
         if(isTR){
           const type=((idxType>=0?r[idxType]:'')||'').toUpperCase();
           const asset=((idxAsset>=0?r[idxAsset]:'')||'').trim();
-          // Skip stock ops always
           if(asset||/BUY|SELL|SAVINGS_PLAN|TRADE/.test(type)){skip++;continue;}
           const isDirectDebit=/DIRECT_DEBIT/.test(type);
-          // Skip internal transfers/migrations — but NOT SEPA direct debits (domiciliaciones = gastos/ingresos reales)
           if(!isDirectDebit && /TRANSFER|MIGRATION|CUSTOMER/.test(type)){skip++;continue;}
           const trDesc=((idxDesc>=0?r[idxDesc]:'')||'').trim();
           if(isDirectDebit){
-            // payee is in the description: "... transfer to <BENEFICIARIO> (IBAN)"
             const m=trDesc.match(/transfer to\s+(.+?)(\s*\(|$)/i);
             merchant=(m?m[1]:trDesc||'Domiciliación').trim();
           } else {
@@ -1881,18 +1488,11 @@ function processBankRows(rows){
           else{amt=parseNum(r[idxAmt>=0?idxAmt:3]);}
         }
         if(!merchant||isNaN(amt)||amt===0)continue;
-        merchant=tapaCuentas(merchant);   // v171
+        merchant=tapaCuentas(merchant);
         if(bankSkip(merchant)){skip++;skippedNames.push(merchant.slice(0,40));continue;}
         if(amt>0){if(yaEsta('i',date,amt,merchant)){dup++;dupDetalle.push(fmtDate(date)+'  '+fmt2(amt)+'€  '+String(merchant).slice(0,28));continue;}marcar('i',date,amt,merchant);newInc.push({id:'inc_'+Date.now()+'_'+i,date,desc:(cleanDesc(merchant)||merchant).slice(0,60),cat:incCat||catIncome(merchant),amt:Math.round(amt*100)/100});addI++;}
         else{const a=Math.abs(amt);if(yaEsta('e',date,a,merchant)){dup++;dupDetalle.push(fmtDate(date)+'  −'+fmt2(a)+'€  '+String(merchant).slice(0,28));continue;}marcar('e',date,a,merchant);newExp.push({id:'exp_'+Date.now()+'_'+i,date,name:(cleanDesc(merchant)||merchant).slice(0,60),amt:Math.round(a*100)/100,cat:catExpense(merchant),kind:'estructural'});addE++;}
       }
-      // v161 · Segunda vuelta, solo para ingresos: un ingreso que en el extracto
-      // tiene el mismo día y el mismo importe que uno que ya tienes —y que no se
-      // ha emparejado con nada en la primera vuelta— es ese mismo ingreso con la
-      // descripción cambiada a mano. Pasaba con la paga extra del IPT de junio:
-      // la anotaste tú al cotejar la renta y el extracto la volvía a meter.
-      // Solo ingresos: son pocos y grandes, y dos distintos el mismo día por el
-      // mismo importe no pasan; con gastos sí (dos cafés), y ahí no se toca.
       for(let k=newInc.length-1;k>=0;k--){
         const x=newInc[k];
         const L=_porFI.get('i|'+x.date+'|'+Math.round(x.amt*100))||[];
@@ -1902,12 +1502,6 @@ function processBankRows(rows){
           dupDetalle.push(fmtDate(x.date)+'  '+fmt2(x.amt)+'€  '+String(x.desc).slice(0,20)+' (ya lo tenías con otra descripción)');
         }
       }
-      // v164 · La nómina que entró antes desde el PDF lleva fecha del día 28 y su
-      // propio concepto; el cobro del banco llega el 27 o el 29 como «SERVICIO
-      // PUBLICO». Es el mismo dinero: el apunte del banco no entra y el de la
-      // nómina se queda con la fecha y el concepto del banco (así el siguiente
-      // extracto ya lo reconoce), sin perder su desglose. Pasó en agosto y
-      // septiembre de 2026: X € contados dos veces cada mes.
       for(let k=newInc.length-1;k>=0;k--){
         const x=newInc[k]; if(x.cat!=='nomina')continue;
         const t=incomeLog.find(e=>String(e.id||'').startsWith('inc_nom_')&&(e.cat==='nomina'||e.cat==='extra')&&!e.deBanco
@@ -1918,18 +1512,12 @@ function processBankRows(rows){
           newInc.splice(k,1); addI--; dup++;
           dupDetalle.push(fmtDate(x.date)+'  '+fmt2(x.amt)+'€  la nómina que ya tenías del PDF'); }
       }
-      // v164 · Trade Republic da los intereses en bruto en el extracto y en neto
-      // (sin el 19 %) en la exportación: el mismo pago no entra dos veces.
       for(let k=newInc.length-1;k>=0;k--){
         const x=newInc[k]; if(!/interest|inter[eé]s/i.test(x.desc||''))continue;
         const t=incomeLog.find(e=>e.date===x.date&&/interest|inter[eé]s/i.test(e.desc||'')&&
           [1,0.81,1/0.81].some(f=>Math.abs((Number(e.amt)||0)*f-x.amt)<0.03));
         if(t){ newInc.splice(k,1); addI--; dup++; dupDetalle.push(fmtDate(x.date)+'  '+fmt2(x.amt)+'€  intereses que ya tenías'); }
       }
-      // v119 · Antes, si no había nada nuevo, salía un aviso de una línea y ya.
-      // Con un archivo que no se lee bien el resultado es idéntico al de un
-      // archivo entero de duplicados, así que no había forma de distinguirlos.
-      // Ahora siempre se dice qué se ha leído: filas, fechas y en qué se ha ido.
       const leidas=rows.length-hi-1;
       const fechasOK=[];
       for(let i=hi+1;i<rows.length;i++){const d=bankDateISO(rows[i]&&rows[i][idxDate>=0?idxDate:0]);if(d)fechasOK.push(d);}
@@ -1937,7 +1525,6 @@ function processBankRows(rows){
       const resumenLectura='He leído '+leidas+' fila(s) del archivo'+
         (fechasOK.length?(', del '+fmtDate(fechasOK[0])+' al '+fmtDate(fechasOK[fechasOK.length-1])):
                          ' pero NO he reconocido ninguna fecha')+'.'+
-        // v169 · sin tu nombre no se reconocen las transferencias a ti mismo
         (titularFalta()?'\n\n⚠ No sé cómo te llamas: las transferencias entre tus cuentas a tu nombre no se reconocen y pueden '+
           'entrar como ingresos o gastos. Carga tu archivo de ajustes personales, o escribe tu nombre en la versión nueva (Buzón → Tus datos).':'');
       if(!addI&&!addE){
@@ -1980,15 +1567,12 @@ function processBankRows(rows){
 function renderBankCutoff(){
   const el=document.getElementById('bank-cutoff');
   if(!el)return;
-  // latest date among bank-imported movements (ids inc_/exp_)
   const impInc=incomeLog.filter(x=>(x.id||'').startsWith('inc_')).map(x=>x.date).filter(Boolean);
   const impExp=expenseLog.filter(x=>(x.id||'').startsWith('exp_')).map(x=>x.date).filter(Boolean);
   const all=[...impInc,...impExp].sort();
   if(!all.length){el.innerHTML='📭 Aún no has importado movimientos de banco por CSV.';return;}
   const maxD=all[all.length-1], minD=all[0];
   const fmtD=d=>{const p=d.split('-');return p[2]+'/'+p[1]+'/'+p[0];};
-  // v110 · Aviso en el sitio donde importas, no escondido en Diagnóstico.
-  // Un ingreso duplicado de X€ te sube la tasa de ahorro trece puntos.
   let aviso='';
   try{
     const D=findDupes();
@@ -2006,20 +1590,10 @@ function renderBankCutoff(){
   }catch(e){console.warn('dupes banner',e);}
   el.innerHTML=aviso+'📅 Datos de banco registrados: <strong>'+fmtD(minD)+'</strong> → <strong>'+fmtD(maxD)+'</strong> ('+(impInc.length+impExp.length)+' movimientos). Pide el próximo extracto <strong>desde el '+fmtD(maxD)+'</strong> para no duplicar.';
 }
-// ── Importar histórico desde CSV de Numbers (DATOS_DISFRUTANDO) ──────
 const MESES_HIST={'ENERO':1,'FEBRERO':2,'MARZO':3,'ABRIL':4,'MAYO':5,'JUNIO':6,'JULIO':7,'AGOSTO':8,'SEPTIEMBRE':9,'OCTUBRE':10,'NOVIEMBRE':11,'DICIEMBRE':12};
 function histNum(s){s=(s||'').trim().replace(/\s*€/,'').replace(/\./g,'').replace(',','.');const v=parseFloat(s);return isNaN(v)?null:v;}
 const NOMINAS_HIST=[];
-// ── Importar nóminas con desglose de conceptos ──────────────────────
-// Dedup por mes: si el mes ya tiene una nómina, se enriquece con el
-// desglose (sin tocar el importe); si no, se añade. Idempotente.
-// ═══ IMPORTAR POSICIONES DEGIRO (Portfolio) ═════════════════════════
 function _pfNorm(s){return String(s).toUpperCase().replace(/[^A-Z0-9& ]/g,'').replace(/\s+/g,' ').trim();}
-// v145 · «Alphabet Class A» y «Alphabet Class C» son dos acciones distintas,
-// con precios distintos y plusvalías distintas. Los normalizadores de nombres
-// borran la palabra CLASS y la letra, así que las dos quedaban en «ALPHABET» y
-// cualquier valoración se emparejaba con la primera que apareciera. La letra se
-// lee aparte y manda: si las dos la tienen y no coinciden, no son la misma.
 function _claseAccion(s){
   const t=String(s||'').toUpperCase().replace(/[^A-Z0-9 ]/g,' ');
   let m=t.match(/\b(?:CLASS|CLASE|SERIES|SERIE|CL)\s+([A-C])\b/);
@@ -2031,8 +1605,6 @@ function mismaClase(a,b){
   const ca=_claseAccion(a), cb=_claseAccion(b);
   return !ca||!cb||ca===cb;
 }
-
-// ═══ SUBIDA DIRECTA DE NÓMINAS EN PDF ═══════════════════════════════
 const _NOM_MESES={enero:1,febrero:2,marzo:3,abril:4,mayo:5,junio:6,julio:7,agosto:8,septiembre:9,octubre:10,noviembre:11,diciembre:12};
 const _DED_RX=[/retenci[oó]n\s*i\.?r\.?p\.?f/i,/muface/i,/derechos\s*pasivos/i];
 const _SKIP_RX=/totales|total\s*devengado|total\s*deducir|l[ií]quido|base\b|prorrata|percepciones|deducciones|concepto|devengos|coste\s*ss|recibi|transferencia|n[uú]m|nivel|grupo|unidad|o\.p\.|ayudante|auxiliar|c\.\s*general|revisiones|n\.i\.f|g\.cotiza|imponible|exenta/i;
@@ -2044,11 +1616,6 @@ function _nomCanon(name){
   if(/^trienios\b/.test(n)&&!/extra|liquidaci/.test(n))return 'Trienios';
   if(/complemento\s*destino\b/.test(n)&&!/extra/.test(n))return 'Complemento Destino';
   if(/complemento\s*espec[ií]fico\b/.test(n)&&!/adic/.test(n))return 'Complemento Específico';
-  // v157 · Una nómina de la Administración distingue «Productividad por Objetivos» de
-  // «Productividad Remanente», y yo las estaba metiendo en el mismo cajón. En
-  // octubre de 2025 venían las dos en la misma nómina (X + Y) y
-  // salían sumadas en un único apunte de X€, que es justo la distinción
-  // que hacía falta para saber qué parte es aleatoria.
   if(/prod\.?\s*objetivos\s*a\s*cuenta/.test(n))return 'Prod. Objetivos a cuenta';
   if(/productividad.*remanente|remanente.*productividad/.test(n))return 'Productividad Remanente';
   if(/productividad.*objetivos|objetivos.*productividad/.test(n))return 'Productividad por Objetivos';
@@ -2093,7 +1660,7 @@ function loadPdfJs(){
   return new Promise((resolve,reject)=>{
     if(_pdfjsReady&&window.pdfjsLib){resolve();return;}
     const s=document.createElement('script');
-    s.src='pdf.min.js';   // v171 · dentro de la app: no se contacta con nadie
+    s.src='pdf.min.js';
     s.onload=()=>{try{window.pdfjsLib.GlobalWorkerOptions.workerSrc='pdf.worker.min.js';_pdfjsReady=true;resolve();}catch(e){reject(e);}};
     s.onerror=()=>reject(new Error('offline'));
     document.head.appendChild(s);
@@ -2115,8 +1682,6 @@ async function extractPdfLines(file){
   }
   return lines;
 }
-// v168 · Los trozos de texto del PDF con su posición en la página (x, y en
-// puntos, la y hacia arriba), para las tablas que no se leen por renglones
 async function extractPdfItems(file){
   const buf=await file.arrayBuffer();
   const pdf=await pdfjsLib.getDocument({data:new Uint8Array(buf)}).promise;
@@ -2127,20 +1692,12 @@ async function extractPdfItems(file){
     tc.items.forEach(it=>{
       const t=it.transform||[], s=String(it.str||'').replace(/\u00a0/g,' ').trim();
       if(!s)return;
-      // el texto girado del margen (los datos del registro mercantil) no es de la tabla
       if(Math.abs(t[1]||0)>0.01||Math.abs(t[2]||0)>0.01)return;
       out.push({p,x:t[4],y:t[5],w:it.width||0,h:Math.abs(t[3]||0)||it.height||0,s});
     });
   }
   return out;
 }
-// v158 · Antes, si el mes ya tenía desglose, la nómina se daba por buena y se
-// omitía. Eso impedía justo lo que hacía falta hoy: volver a leer una nómina
-// que se importó con un lector peor. El PDF es la fuente, así que si vuelves a
-// subirlo, manda él. Se busca el apunte del mismo mes que corresponda a ESA
-// nómina —por el devengado o por el líquido, que es lo que las distingue
-// cuando hay dos en un mes— y se le refresca el desglose. El importe cobrado
-// no se toca: eso ya está en tu cuenta y en tus totales.
 function nominaAddOrEnrich(ym,desc,liquido,nd){
   const existing=incomeLog.filter(e=>String(e.date||'').startsWith(ym)&&e.cat==='nomina');
   if(existing.length){
@@ -2153,10 +1710,6 @@ function nominaAddOrEnrich(ym,desc,liquido,nd){
       const tenia=!!(t.nd&&t.nd.devengos&&t.nd.devengos.length);
       const igual=tenia&&JSON.stringify(t.nd)===JSON.stringify(nd);
       if(igual)return 'ya estaba igual';
-      // El líquido de una nómina puede estar repartido en varios apuntes de
-      // ingreso (la paga llega en varias transferencias). Todos cuelgan del
-      // mismo desglose, así que se refrescan todos: dejar uno viejo significa
-      // que los cálculos siguen leyendo la versión antigua.
       const tot=Number(nd&&nd.total_dev);
       let tocados=0;
       existing.forEach(e=>{
@@ -2166,28 +1719,21 @@ function nominaAddOrEnrich(ym,desc,liquido,nd){
       nominaSyncHist(ym,nd,t.amt);
       return (tenia?'actualizada':'enriquecida')+(tocados>1?(' ×'+tocados):'');
     }
-    // mismo mes pero ninguna casa: es otra nómina de ese mes (una retroactiva,
-    // una liquidación), así que entra como apunte nuevo en vez de perderse
     incomeLog.push({id:'inc_nom_'+ym.replace('-','')+'_'+Date.now(),date:ym+'-28',desc:desc,cat:'nomina',amt:liquido,nd:nd});
-    nominaSyncHist(ym,nd,liquido);   // v170
+    nominaSyncHist(ym,nd,liquido);
     return 'añadida (otra nómina del mismo mes)';
   }
-  // v170 · La nómina en PDF que llega ANTES que el extracto del banco entra
-  // también en el histórico. Antes no, y la previsión de la renta, que lee el
-  // histórico, la daba por no cobrada y la estimaba «como el año pasado».
   incomeLog.push({id:'inc_nom_'+ym.replace('-','')+'_'+Date.now(),date:ym+'-28',desc:desc,cat:'nomina',amt:liquido,nd:nd});
   nominaSyncHist(ym,nd,liquido);
   return 'añadida';
 }
-// el histórico de «personal» se deja igual que el ingreso, para que no haya
-// dos versiones de la misma nómina contándose cosas distintas
 function nominaSyncHist(ym,nd,amt){
   try{
     const H=NOM_HIST();
     const tot=Number(nd&&nd.total_dev)||0;
     let t=H.find(x=>String(x.ym||'').slice(0,7)===ym&&Math.abs((Number(x.nd&&x.nd.total_dev)||0)-tot)<0.02);
     if(!t)t=H.find(x=>String(x.ym||'').slice(0,7)===ym&&Math.abs((Number(x.amt)||0)-(Number(amt)||0))<0.02);
-    if(t)t.nd=nd; else H.push({id:'nh_'+String(ym).replace('-','')+'_'+Math.round(tot*100),ym,amt,nd});   // v170 · con id, para que una copia no la pierda
+    if(t)t.nd=nd; else H.push({id:'nh_'+String(ym).replace('-','')+'_'+Math.round(tot*100),ym,amt,nd});
     personal.nominasHist=H; savePersonal();
   }catch(e){console.warn('sync nóminas',e);}
 }
@@ -2202,9 +1748,6 @@ async function handleNominaPdfs(ev){
   for(const f of files){
     try{
       const lines=await extractPdfLines(f);
-      // v168 · Si no es una nómina sino el extracto del banco en PDF (Trade
-      // Republic, Openbank), se importa como extracto en vez de dar error: al
-      // soltar un PDF, lo primero que se ofrece es leerlo como nómina.
       if(trEsExtracto(lines)||obEsExtracto(lines)){
         extractos.push(f); res.push('→ '+f.name+': no es una nómina, es un extracto del banco. Se importa como tal.'); continue;
       }
@@ -2222,12 +1765,6 @@ async function handleNominaPdfs(ev){
     catch(err){ alert('No pude leer el extracto '+f.name+': '+(err&&err.message||err)); }
   }
 }
-
-
-
-
-// ── Reconstruir patrimonio 2015-2018 en records (Dashboard) ─────────
-
 function importData(ev){
   const file=ev.target.files&&ev.target.files[0];
   if(!file)return;
@@ -2242,10 +1779,6 @@ function importData(ev){
         ((data.incomeLog||[]).length)+' ingresos · '+((data.transactions||[]).length)+' operaciones'+
         (data._exported?'\nExportado el '+data._exported.slice(0,10):'');
       const ahora='Ahora tienes: '+records.length+' meses · '+expenseLog.length+' gastos · '+incomeLog.length+' ingresos · '+transactions.length+' operaciones';
-      // v133 · El fallo del método "el archivo de la carpeta manda" es olvidarse
-      // de generarlo al terminar en el otro aparato. Entonces restauras encima
-      // una foto anterior a tu propio trabajo y lo borras sin enterarte. Aquí
-      // se compara la fecha del archivo con la del último cambio local.
       let _avisoViejo='';
       try{
         const _lc=ALM.getItem('dlv_lastchange'), _fe=data._exported||null;
@@ -2280,8 +1813,6 @@ function importData(ev){
       save();
       renderAll();
       goToCurrentMonth();
-      // El aparato queda con la antigüedad del archivo, no con la de hoy: si no,
-      // el siguiente archivo bueno parecería viejo y avisaría sin motivo.
       try{ if(data._exported)ALM.setItem('dlv_lastchange',data._exported); }catch(e){fallo('if',e)}
       toast('✅ Datos restaurados desde el archivo'+(data._exported?' ('+data._exported.slice(0,10)+')':''));
     }catch(err){
@@ -2299,9 +1830,7 @@ function load(){
     const tx=ALM.getItem('dlv_tx');
     const sol=ALM.getItem('dlv_sold');
     if(c)cfg=JSON.parse(c);
-    // Ensure gastos_fijos exists (backward compat)
     if(!cfg.gastos_fijos||!cfg.gastos_fijos.length) cfg.gastos_fijos=[...DEF_GASTOS_FIJOS];
-    // Merge user-defined categories into the effective labels
     if(cfg.customCats) Object.assign(CAT_LABELS,cfg.customCats);
     if(r&&JSON.parse(r).length>0)records=JSON.parse(r);
     else records=SEED.map(parseSeed);
@@ -2318,26 +1847,8 @@ function load(){
     const rb=ALM.getItem('dlv_reembolsos');
     if(rb)reembolsos=JSON.parse(rb);
   }catch(e){records=SEED.map(parseSeed);}
-  // v169 · lo que ya estuviera guardado con «<» o «>»; v171 · y los números de
-  // cuenta de los conceptos. Si ha cambiado algo, se guarda ya: así lo viejo
-  // tampoco sale en la siguiente copia.
   if(sanearTextos()>0){ try{save();}catch(e){fallo('motor',e)} }
-  // Migrate/repair: recompute all stock sell cost bases with FIFO
   try{recomputeAllStockGains();}catch(e){console.warn('recompute error',e);}
-  // One-time rename: Plan Pensiones Cobas → AZ Valor Internacional
-  try{
-    if(!ALM.getItem('dlv_mig_azvalor')){
-      const f=cfg.funds.find(x=>x.id==='pp_cobas');
-      if(f&&/plan\s*pensiones\s*cobas/i.test(f.name)){ f.name='AZ Valor Internacional'; save(); }
-      ALM.setItem('dlv_mig_azvalor','1');
-    }
-  }catch(e){fallo('if',e)}
-  // v150 · Deshacer el reparto por bróker que hizo la v149, que se basaba en un
-  // src en el que no se podía confiar. Los apuntes que escribe la v149 en
-  // adelante llevan el bróker dentro del propio id ('bal_pf_<acción>_<bróker>_
-  // <fecha>'), así que los que tienen bróker pero no lo llevan en el id son
-  // justo los que estampó aquella migración: se les quita y vuelven a ser lo
-  // que eran, apuntes heredados sin bróker.
   try{
     if(!ALM.getItem('dlv_mig_brk2')){
       let deshechos=0;
@@ -2350,19 +1861,9 @@ function load(){
       ALM.removeItem('dlv_mig_brk');
     }
   }catch(e){console.warn('mig brk2',e);}
-  // Remove phantom stocks left over from old versions (no ops, no value)
   try{const n=cleanupOrphanStocks();if(n>0){save();}}catch(e){console.warn('cleanup error',e);}
-  // v173 · las tablas del año en curso y, el 1 de enero, el paso de año
   try{ if(puestaAlDia()>0)save(); }catch(e){fallo('puestaAlDia',e)}
 }
-
-// ═══════════════════════════════════════════════════════════════════════
-// HELPERS
-// ═══════════════════════════════════════════════════════════════════════
-// v110 · Con la app recién estrenada (sin ningún mes guardado) last() devolvía
-// undefined y renderFormLists reventaba al abrir "Datos entrada": pantalla en
-// blanco y ni un aviso. Ahora devuelve un mes vacío, siempre uno nuevo para que
-// nadie pueda ensuciarlo por accidente.
 function recordVacio(){
   const t=new Date();
   return {id:'',label:'',year:t.getFullYear(),month:t.getMonth()+1,
@@ -2371,51 +1872,20 @@ function recordVacio(){
 }
 const last=()=>records.length?records[records.length-1]:recordVacio();
 const prevRec=()=>records.length>1?records[records.length-2]:null;
-
-// ─── BALANCE LOG (date-stamped balances for accounts & funds) ────────
-// v110 · Con DOS apuntes del mismo día ganaba el más antiguo. sort() es estable
-// en JavaScript, así que a igualdad de fecha se quedaba arriba el primero que
-// se insertó: corregías el saldo de hoy, se guardaba bien, y la app seguía
-// enseñando el de antes. Ahora, a igual fecha, manda el último registrado.
-// ════════════════════════════════════════════════════════════════════
-// v149 · LA MISMA ACCIÓN EN VARIOS BRÓKERS
-// ════════════════════════════════════════════════════════════════════
-// Hasta aquí una acción tenía UNA valoración por fecha. Con una misma acción en DEGIRO
-// y en XTB eso se rompía sin avisar: importabas DEGIRO y quedaban X€,
-// importabas XTB y el mismo apunte se sobrescribía con X€. No se sumaban:
-// el segundo borraba al primero, y el patrimonio salía X€ corto con
-// toda la pinta de estar bien.
-//
-// Ahora cada valoración lleva el bróker del que viene (brk) y el valor de la
-// acción es la SUMA de la última valoración de cada bróker. Una valoración
-// escrita a mano no lleva bróker: si es posterior a todas las de los brókers
-// se entiende que es el total y manda ella, que es lo que uno espera cuando
-// escribe una cifra a mano.
-// v150 · Aquí metí la pata en la v149 y el resultado fue una acción al +92%.
-// Las valoraciones viejas no dicen de qué bróker vienen: el importador escribía
-// src:'degiro' a pelo, viniera de donde viniera. Al repartirlas por ese src,
-// las de XTB acabaron en el saco de DEGIRO; después una importación de XTB
-// añadía su propio saco y la misma valoración se contaba DOS VECES —X
-// más X sobre Y invertido son exactamente ese +92%.
-//
-// Ya no se adivina nada. Un apunte sin bróker que venga de una importación
-// vieja es historia: en cuanto la acción tiene aunque sea un saco con bróker
-// del mismo día o posterior, ese apunte heredado deja de contar. Un apunte
-// escrito a mano es otra cosa —lo escribiste tú— y si es el más reciente, manda
-// como total.
 const SRC_IMPORT=/^(degiro|xtb|portfolio)$/i;
-function stockPartes(stockId,hasta){
-  const e=getBalanceEntries('stock',stockId).filter(x=>!hasta||(x.date||'')<=hasta);
+function stockPartes(stockId,hasta){ return stockPartesDe(getBalanceEntries('stock',stockId).filter(x=>!hasta||(x.date||'')<=hasta)); }
+function stkValorEl(id,d){ return stockPartesDe(getBalanceEntries('stock',id).filter(b=>(b.date||'')<=d)).total||0; }
+function stockPartesDe(e){
   if(!e.length)return {total:null,partes:[],date:null};
   const grupos={};
-  e.forEach(x=>{const k=x.brk||'';if(!grupos[k])grupos[k]=x;});   // ya vienen de más nueva a más vieja
+  e.forEach(x=>{const k=x.brk||'';if(!grupos[k])grupos[k]=x;});
   const conBrk=Object.keys(grupos).filter(k=>k);
   let suelta=grupos[''];
   if(!conBrk.length)return {total:suelta.amount,partes:[{brk:'',name:'',amount:suelta.amount,date:suelta.date,src:suelta.src}],date:suelta.date};
   const masNueva=conBrk.reduce((d,k)=>(grupos[k].date>d?grupos[k].date:d),'');
   const heredado=suelta&&SRC_IMPORT.test(String(suelta.src||''));
-  if(heredado&&suelta.date<=masNueva)suelta=null;    // ya lo sustituyen los sacos por bróker
-  if(suelta&&suelta.date>=masNueva&&!heredado)       // cifra a mano: es el total
+  if(heredado&&suelta.date<=masNueva)suelta=null;
+  if(suelta&&suelta.date>=masNueva&&!heredado)
     return {total:suelta.amount,partes:[{brk:'',name:'a mano',amount:suelta.amount,date:suelta.date,src:suelta.src}],date:suelta.date,manual:true};
   if(suelta&&suelta.date>masNueva)
     return {total:suelta.amount,partes:[{brk:'',name:'a mano',amount:suelta.amount,date:suelta.date,src:suelta.src}],date:suelta.date,manual:true};
@@ -2433,27 +1903,24 @@ function getBalanceEntries(refType,refId){
 }
 function getBalanceAsOf(refType,refId,year,month){
   const end=year+'-'+String(month).padStart(2,'0')+'-31';
-  if(refType==='stock')return stockValor(refId,end);    // v149 · suma de brókers
-  const e=getBalanceEntries(refType,refId).filter(x=>(x.date||'')<=end); // v110 · mismo desempate
+  if(refType==='stock')return stockValor(refId,end);
+  const e=getBalanceEntries(refType,refId).filter(x=>(x.date||'')<=end);
   return e.length?e[0].amount:null;
 }
-
 function getBrokerLiq(r){
-  // Efectivo en el bróker. Cuenta SIEMPRE como cash, nunca como parte de la cartera de acciones.
   if(r.broker_liq!=null) return r.broker_liq;
   if(r.year&&r.month) return getBrokerLiquidityAsOf(r.year,r.month);
   return getBrokerLiquidityNow();
 }
 function getCash(r){
   const base=r.accounts_data?Object.values(r.accounts_data).reduce((s,v)=>s+(v||0),0):(r.cash||0);
-  return base+getBrokerLiq(r); // la liquidez del bróker es cash
+  return base+getBrokerLiq(r);
 }
 function getFondos(r){
   if(r.funds_data){return Object.values(r.funds_data).reduce((s,v)=>s+(v.vl||0),0);}
   return r.fondos||0;
 }
 function getAcc(r){
-  // Solo posiciones de acciones. La liquidez del bróker NO se cuenta aquí (es cash, ver getCash).
   if(r.stocks_data){return Object.values(r.stocks_data).reduce((s,v)=>s+(v||0),0);}
   return (r.acc||0)-((r.broker_liq!=null)?r.broker_liq:0);
 }
@@ -2462,16 +1929,11 @@ function getDeuda(r){
   return r.deuda||0;
 }
 function avgAho(n_=24){
-  // v126 · desde los apuntes, no desde los números guardados a mano
   const M=(typeof ahorroMonthly==='function')?ahorroMonthly():[];
   if(M.length){const sl=M.slice(-n_);return sl.reduce((s,x)=>s+x.savings,0)/sl.length;}
   const sl=records.slice(-n_);
   return sl.length?sl.reduce((s,r)=>s+(r.aho||0),0)/sl.length:0;
 }
-// v147 · El tipo mensual era anual/12, que compuesto doce veces da MÁS del
-// anual que has escrito: un 8% se convertía en un 8,30% real. Parece poco y no
-// lo es — sobre 100.000€ a 25 años son 49.000€ que no existen. El mensual
-// equivalente de verdad es la raíz doceava, no la doceava parte.
 function project(pat,aho,rate,months){
   const r=Math.pow(1+rate,1/12)-1;
   return Array.from({length:months},(_,i)=>{
@@ -2483,24 +1945,16 @@ function nextLabel(l){
   const[ab,yy]=l.split('-');const m=MN.indexOf(ab);const nm=(m+1)%12;
   return MN[nm]+'-'+(nm===0?String(+yy+1):yy);
 }
-
-// ═══════════════════════════════════════════════════════════════════════
-// DASHBOARD — KPIs & CHARTS
-// ═══════════════════════════════════════════════════════════════════════
 function renderKPIs(){
   const lr=getDashRecord();
   const isLatest=(dashViewIdx<0||dashViewIdx===records.length-1);
-  // Find comparison record: same month previous year
   const prevYear=records.find(r=>r.year===lr.year-1&&r.month===lr.month)
     ||records.find(r=>r.year*100+r.month<lr.year*100+lr.month);
   const cash=getCash(lr),fondos=getFondos(lr),acc=getAcc(lr),deuda=getDeuda(lr);
-  // Recompute from components so broker liquidity (part of acc) is always included
   const pat=cash+fondos+acc-deuda;
   const prevPat=prevYear?(getCash(prevYear)+getFondos(prevYear)+getAcc(prevYear)-getDeuda(prevYear)):null;
   const dpat=prevPat!==null?pat-prevPat:null;
   const pct=prevPat?Math.round(dpat/prevPat*100):null;
-  // v104: los apuntes mandan. records[] se quedó en Ene-26 y hacía pasar
-  // feb-25/ene-26 por "los últimos 12 meses".
   let aho12,aho12sub;
   (function(){
     const R=(typeof ahorroReal12==='function')?ahorroReal12():null;
@@ -2517,7 +1971,6 @@ function renderKPIs(){
       aho12sub=fmt(Math.round(aho12/12))+'€/mes media';
     }
   })();
-
   document.getElementById('hdr-pat').textContent=fmt(pat)+'€';
   try{
     const bn=bienesNetos(), el=document.getElementById('hdr-pat-total');
@@ -2525,8 +1978,6 @@ function renderKPIs(){
   }catch(e){fallo('bn',e)}
   try{renderCuadre();}catch(e){console.warn('cuadre',e);}
   document.getElementById('hdr-date').textContent=lr.label+(isLatest?' · actual':'');
-
-  // Update selectors to match current view
   const ysel=document.getElementById('dash-year');
   const msel=document.getElementById('dash-month');
   if(ysel){
@@ -2537,7 +1988,6 @@ function renderKPIs(){
     ysel.value=lr.year;
   }
   if(msel) msel.value=lr.month;
-
   const lbl=document.getElementById('dash-period-label');
   const today=new Date();
   const isCurrentMonth=(lr.year===today.getFullYear()&&lr.month===today.getMonth()+1);
@@ -2550,12 +2000,10 @@ function renderKPIs(){
     periodNote=' · mes actual';
   }
   if(lbl) lbl.textContent=lr.label+periodNote;
-
   const patSub=dpat!==null
     ?((dpat>=0?'+':'')+fmt(dpat)+'€  ·  '+(pct>=0?'+':'')+pct+'%  vs mismo mes año ant.')
     :'primer registro';
   const patSc=dpat!==null?(dpat>=0?'pos':'neg'):'';
-
   const kpis=[
     {id:'patrimonio',l:'Patrimonio financiero',v:fmt(pat)+'€',
       sub:patSub,sc:patSc,col:'navy',detail:'patrimonio'},
@@ -2575,7 +2023,6 @@ function renderKPIs(){
         return e?(ap?ap+' · '+e:e):ap;
       })(),col:'amber',detail:null},
   ];
-
   document.getElementById('kpi-grid').innerHTML=kpis.map(k=>`
     <div class="kpi ${k.col}${expandedKPI===k.id?' expanded':''}"
       onclick="toggleKPI('${k.id}','${k.detail||''}')">
@@ -2585,16 +2032,13 @@ function renderKPIs(){
       <div class="kpi-val">${k.v}</div>
       <div class="kpi-sub ${k.sc||''}">${k.sub}</div>
     </div>`).join('');
-
   renderKPIDetail(expandedKPI);
 }
-
 function toggleKPI(id,detail){
   if(!detail){return;}
   expandedKPI=(expandedKPI===id)?null:id;
   renderKPIs();
 }
-
 function renderKPIDetail(id){
   const box=document.getElementById('kpi-details');
   if(!id){box.innerHTML='';return;}
@@ -2603,12 +2047,9 @@ function renderKPIDetail(id){
   const cash=getCash(lr),fondos=getFondos(lr),acc=getAcc(lr),total=getCash(lr)+getFondos(lr)+getAcc(lr)||1;
   const pr=(dashViewIdx===-2)?last():(lrIdx>0?records[lrIdx-1]:null);
   const prevCash=pr?getCash(pr):0,prevFondos=pr?getFondos(pr):0,prevAcc=pr?getAcc(pr):0;
-
   let rows='',title='';
-
   const today=new Date();
   const staleThreshold=isoLocal(new Date(today.getTime()-35*864e5));
-
   if(id==='cash'||id==='patrimonio'){
     title='Desglose de liquidez';
     cfg.accounts.forEach(a=>{
@@ -2628,10 +2069,8 @@ function renderKPIDetail(id){
       </tr>`;
     });
   }
-
   if(id==='inv'||id==='patrimonio'){
     if(id==='patrimonio') rows+='<tr><td colspan="6" style="background:var(--surface2);padding:.4rem 1rem;font-size:10.5px;font-weight:700;text-transform:uppercase;color:var(--muted)">FONDOS DE INVERSIÓN</td></tr>';
-    // ── FUNDS: always show from cfg.funds, VL from latest record ──────────
     cfg.funds.forEach(f=>{
       const info=getFundVLInfo(f.id);
       const vl=info.amount||0;
@@ -2658,9 +2097,7 @@ function renderKPIDetail(id){
         <td class="${delta>=0?'pos':'neg'}">${delta!==0?fmtE(delta):'—'}</td>
       </tr>`;
     });
-
     if(id==='patrimonio') rows+='<tr><td colspan="6" style="background:var(--surface2);padding:.4rem 1rem;font-size:10.5px;font-weight:700;text-transform:uppercase;color:var(--muted)">ACCIONES — POSICIONES ABIERTAS</td></tr>';
-    // ── STOCKS: grouped by company, open positions ────────────────────────
     const agg=getStockAggregates();
     const openStocks=cfg.stocks.filter(s=>agg[s.id]&&agg[s.id].totalShares>1e-6&&!agg[s.id].isClosed);
     openStocks.forEach(s=>{
@@ -2693,8 +2130,6 @@ function renderKPIDetail(id){
         <td class="${delta>=0?'pos':'neg'}">${delta!==0?fmtE(delta):'—'}</td>
       </tr>`;
     });
-
-    // ── BROKER LIQUIDITY (counts as cash) ───────────────────────
     const brokers=cfg.brokers||[];
     const brokerTotal=getBrokerLiquidityNow();
     if(brokers.length&&brokerTotal>0){
@@ -2716,14 +2151,11 @@ function renderKPIDetail(id){
         </tr>`;
       });
     }
-
-    // ── CLOSED / SOLD POSITIONS grouped by year ───────────────────────────
     const closedStocks=cfg.stocks.filter(s=>agg[s.id]?.isClosed);
     const allSellTx=transactions.filter(t=>t.type==='sell');
     if(allSellTx.length>0){
       if(id==='patrimonio'||id==='inv'){
         rows+='<tr><td colspan="6" style="background:#FEF5E0;padding:.4rem 1rem;font-size:10.5px;font-weight:700;text-transform:uppercase;color:var(--amber)">OPERACIONES CERRADAS — por año de venta</td></tr>';
-        // Group by year
         const byYear={};
         allSellTx.forEach(t=>{
           const y=t.year||(t.date?parseInt(t.date.slice(0,4)):0)||'?';
@@ -2754,7 +2186,6 @@ function renderKPIDetail(id){
       }
     }
   }
-
   if(id==='patrimonio'){
     rows+=`<tr>
       <td><strong>TOTAL PATRIMONIO FINANCIERO</strong></td>
@@ -2765,7 +2196,6 @@ function renderKPIDetail(id){
       </td>
     </tr>`;
   }
-
   box.innerHTML=`
     <div class="kpi-detail open">
       <div class="detail-hdr">
@@ -2787,11 +2217,7 @@ function renderKPIDetail(id){
       </div>
     </div>`;
 }
-
-
-// ─── PROJECTION COMPONENT SELECTION ──────────────────────────────────
-let projSel=null; // Set of selected component ids; null until first init (then all)
-
+let projSel=null;
 function getProjComponents(){
   const comps=[];
   const palette=['#0B3D91','#006D65','#7A1FA0','#B03060','#2A7A2A','#8A6D1A'];
@@ -2803,41 +2229,33 @@ function getProjComponents(){
   let stocksVal=0;
   Object.values(agg).forEach(a=>{if(!a.isClosed)stocksVal+=(getStockInfo(a.id).amount||0);});
   comps.push({id:'stocks',label:'Acciones',amount:stocksVal,color:'#C0392B'});
-  let cashVal=getBrokerLiquidityNow(); // la liquidez del bróker es cash
+  let cashVal=getBrokerLiquidityNow();
   cfg.accounts.forEach(a=>{cashVal+=(getAccountInfo(a.id).amount||0);});
-  comps.push({id:'cash',label:'Liquidez cash',amount:cashVal,color:'#117A65'});   // v169 · con letra blanca encima se lee
+  comps.push({id:'cash',label:'Liquidez cash',amount:cashVal,color:'#117A65'});
   return comps;
 }
-
 function ensureProjSel(){
   const comps=getProjComponents();
-  if(projSel===null) projSel=new Set(comps.map(c=>c.id)); // default: everything (real line = full patrimony)
+  if(projSel===null) projSel=new Set(comps.map(c=>c.id));
   return comps;
 }
-
 function getProjBase(){
   const comps=ensureProjSel();
   return comps.filter(c=>projSel.has(c.id)).reduce((s,c)=>s+c.amount,0);
 }
-
-// Portion of a given record's patrimony that matches the current chip selection.
-// Used to filter BOTH the historical (real) line and the projection base.
 function selectedPortion(r){
   ensureProjSel();
   let sum=0;
-  // Funds
   const anyFundSel=cfg.funds.some(f=>projSel.has('fund:'+f.id));
   if(r.funds_data){
     cfg.funds.forEach(f=>{ if(projSel.has('fund:'+f.id)) sum+=(r.funds_data[f.id]?.vl||0); });
   } else if(anyFundSel){
-    sum+=(r.fondos||0); // old record without per-fund breakdown: include aggregate
+    sum+=(r.fondos||0);
   }
-  // Stocks (solo posiciones; la liquidez del bróker cuenta como cash)
   if(projSel.has('stocks')){
     let st=r.stocks_data?Object.values(r.stocks_data).reduce((s,v)=>s+(v||0),0):((r.acc||0)-((r.broker_liq!=null)?r.broker_liq:0));
     sum+=st;
   }
-  // Cash (incluye la liquidez del bróker)
   if(projSel.has('cash')){
     let cs=r.accounts_data?Object.values(r.accounts_data).reduce((s,v)=>s+(v||0),0):(r.cash||0);
     cs+=getBrokerLiq(r);
@@ -2845,7 +2263,6 @@ function selectedPortion(r){
   }
   return sum;
 }
-
 function renderProjChips(){
   const comps=ensureProjSel();
   const el=document.getElementById('proj-chips');
@@ -2866,15 +2283,12 @@ function renderProjChips(){
       (enCash>0?('  ·  de los cuales '+fmt(enCash)+'€ en liquidez, que se proyectan al 2%, no al rendimiento de la bolsa'):'');
   }
 }
-
 function toggleProjComp(id){
   ensureProjSel();
   if(projSel.has(id))projSel.delete(id); else projSel.add(id);
   renderProjChips();
   initCharts();
 }
-
-// ─── CHART ZOOM CONTROLS ─────────────────────────────────────────────
 function resetChartZoom(){
   if(chartPat&&chartPat.resetZoom){chartPat.resetZoom();}
 }
@@ -2882,10 +2296,8 @@ function zoomChart(factor){
   if(chartPat&&chartPat.zoom){chartPat.zoom(factor);}
 }
 function zoomLastYear(){
-  // Zoom the x-axis to roughly the last 13 months of actual data (up to current point)
   if(!chartPat||!chartPat.scales||!chartPat.scales.x)return;
   const labels=chartPat.data.labels||[];
-  // Find index of the last non-null real patrimony point
   const patData=chartPat.data.datasets[0].data;
   let lastReal=0;
   for(let i=0;i<patData.length;i++){if(patData[i]!=null)lastReal=i;}
@@ -2894,14 +2306,10 @@ function zoomLastYear(){
     chartPat.zoomScale('x',{min:start,max:lastReal+1},'default');
   }
 }
-
-// ─── DESCOMPOSICIÓN DEL AUMENTO PATRIMONIAL ──────────────────────────
 let _patBreakChart=null;
 function pbMonthBefore(ym){const[y,m]=ym.split('-').map(Number);const d=new Date(y,m-1,1);d.setMonth(d.getMonth()-1);return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0');}
 function pbCurYM(){const n=new Date();return n.getFullYear()+'-'+String(n.getMonth()+1).padStart(2,'0');}
-function pbStockVal(ym){ // valor de las acciones a fin de mes
-  // v128 · misma serie que usa la tabla de rentabilidad por bloque. Antes cada
-  // una resolvía por su cuenta y podían dar valores distintos del mismo mes.
+function pbStockVal(ym){
   try{
     const ser=stockPortfolioSeries().filter(x=>x.date.slice(0,7)<=ym);
     if(ser.length)return ser[ser.length-1].value;
@@ -2909,17 +2317,16 @@ function pbStockVal(ym){ // valor de las acciones a fin de mes
   let v=0;((typeof STK_DAILY==='function')?STK_DAILY():[]).forEach(r=>{if(r[0].slice(0,7)<=ym)v=r[1];});
   return v;
 }
-function pbSnap(ym){ // {cash,fondos,stocks,pat} al final del mes ym
+function pbSnap(ym){
   if(ym>=pbCurYM()){
     const n=new Date();const lv=buildLiveRecord(n.getFullYear(),n.getMonth()+1);
     let brk=0;(cfg.brokers||[]).forEach(bk=>{const e=getBalanceEntries('broker',bk.id);if(e&&e[0])brk+=e[0].amount||0;});
-    const stocksOnly=(lv.acc||0)-brk; // la liquidez ociosa del bróker es cash, no ganancia de acciones
+    const stocksOnly=(lv.acc||0)-brk;
     return {cash:(lv.cash||0)+brk,fondos:lv.fondos||0,stocks:stocksOnly,
             pat:(lv.cash||0)+(lv.fondos||0)+(lv.acc||0)-(lv.deuda||0)};
   }
   let rec=null,recM='';records.forEach(r=>{const m=r.year+'-'+String(r.month).padStart(2,'0');if(m<=ym&&m>=recM){rec=r;recM=m;}});
   const stk=pbStockVal(ym);
-  // v128 · misma serie de fondos que la tabla de bloques
   let fon=rec?(rec.fondos||0):0;
   try{
     const sf=fondosSerieAgregada().filter(x=>x.date.slice(0,7)<=ym);
@@ -2929,18 +2336,9 @@ function pbSnap(ym){ // {cash,fondos,stocks,pat} al final del mes ym
   const csh=rec?(rec.cash||0):0;
   return {cash:csh,fondos:fon,stocks:stk,pat:csh+fon+stk};
 }
-function pbFlows(fromYM,toYM){ // ahorro, aportaciones a fondos, despliegue neto en acciones
-  // v128 · el MISMO ahorro que enseñan Ahorro y Consultas. Antes aquí se usaba
-  // una variante "pura" sin intereses y salían X € donde las otras dos
-  // pantallas decían X €: la misma palabra para dos números distintos.
-  // Los intereses caen en tu cuenta corriente, así que forman parte del ahorro
-  // y no hay doble cómputo: la revalorización de fondos y acciones se mide
-  // sobre sus propios valores, no sobre el efectivo.
+function pbFlows(fromYM,toYM){
   let S=0;ahorroMonthly().forEach(x=>{if(x.month>=fromYM&&x.month<=toYM)S+=x.savings;});
   let Cf=0;transactions.filter(t=>t.type==='fund_aport').forEach(t=>{const m=(t.date||'').slice(0,7);if(m>=fromYM&&m<=toYM)Cf+=(t.amount||0);});
-  // v128 · las comisiones también son dinero que sale de tu bolsillo hacia la
-  // cartera. Sin ellas esto daba X € menos que la tabla de bloques para
-  // el mismo periodo. Se usa la misma función que el resto de la app.
   let Dk=0;
   if(typeof stkFlujoDia==='function'){
     const F=stkFlujoDia();
@@ -2958,13 +2356,13 @@ function pbInitSelects(){
     if(ys&&!ys.dataset.init){const cy=new Date().getFullYear();let o='';for(let y=cy;y>=2015;y--)o+='<option value="'+y+'">'+y+'</option>';ys.innerHTML=o;ys.dataset.init='1';}
   });
 }
-function pbReflect(w){ // input oculto (YYYY-MM) -> selects
+function pbReflect(w){
   const hid=document.getElementById('pb-'+w);if(!hid||!hid.value)return;
   const[y,m]=hid.value.split('-');
   const ms=document.getElementById('pb-'+w+'-m'),ys=document.getElementById('pb-'+w+'-y');
   if(ms&&m)ms.value=m; if(ys&&y)ys.value=y;
 }
-function pbSync(w){ // selects -> input oculto -> redibuja
+function pbSync(w){
   const m=document.getElementById('pb-'+w+'-m')?.value, y=document.getElementById('pb-'+w+'-y')?.value;
   const hid=document.getElementById('pb-'+w);
   if(hid&&m&&y)hid.value=y+'-'+m;
@@ -2995,10 +2393,10 @@ function renderPatBreakdown(){
   const rg=pbEnsureRange();if(!rg)return;
   const start=pbSnap(pbMonthBefore(rg.from)), end=pbSnap(rg.to);
   const {S,Cf,Dk}=pbFlows(rg.from,rg.to);
-  const Gf=(end.fondos-start.fondos)-Cf;      // revalorización fondos
-  const Gs=(end.stocks-start.stocks)-Dk;      // ganancias acciones (realizadas+latentes)
+  const Gf=(end.fondos-start.fondos)-Cf;
+  const Gs=(end.stocks-start.stocks)-Dk;
   const dPat=end.pat-start.pat;
-  const otros=dPat-S-Gf-Gs;                    // dividendos, intereses, deuda, ruido
+  const otros=dPat-S-Gf-Gs;
   const NAVY='#0B3D91',TEAL='#12A594',BLUE='#2a78d6',AMBER='#C77D20',GRAY='#8A97AB',RED='#C0392B';
   const dark=document.body.classList.contains('dark');
   const steps=[['Ahorro',S,TEAL],['Rev. fondos',Gf,BLUE],['Acciones',Gs,AMBER],['Otros',otros,GRAY]];
@@ -3029,7 +2427,6 @@ function renderPatBreakdown(){
 }
 function initCharts(){
   renderProjChips();
-  // Build a current-month snapshot so the projection starts from TODAY, not an old record
   const nowD=new Date();
   const curSnap=buildLiveRecord(nowD.getFullYear(),nowD.getMonth()+1);
   const lastSaved=last();
@@ -3042,8 +2439,6 @@ function initCharts(){
   initRangeSelects('patev',(records[0]?records[0].year:2015));
   const _pev=rangeBounds('patev');
   const histRecordsFull=liveExtra?[...records,liveExtra]:records;
-  // v110 · Sin ningún mes registrado no hay serie que dibujar. Antes seguía
-  // adelante y reventaba en el primer histRecordsFull[último].pat.
   if(!histRecordsFull.length)return;
   const _rym=r=>r.year+'-'+String(r.month).padStart(2,'0')+'-15';
   let histRecords=histRecordsFull.filter(r=>inRange(_rym(r),_pev));
@@ -3053,11 +2448,6 @@ function initCharts(){
   const N=histRecords.length,lp=histRecords[histRecords.length-1].pat,
     aho=Math.round((typeof aportacionProyeccion==='function')?aportacionProyeccion().v:avgAho());
   const lastRec=histRecords[histRecords.length-1];
-  // Projection base = selected portion of the current patrimony (so the dashed lines
-  // start exactly where the filtered real line ends); no monthly contributions
-  // v146 · Antes el escenario del 8% se aplicaba también a la liquidez de la
-  // cuenta corriente, y en veinte años eso es un montón de dinero que no va a
-  // existir. La parte en cash crece a lo que de verdad renta el efectivo.
   const projBase=selectedPortion(lastRec),projAho=0;
   const PROJ_CASH=0.02;
   let projCash=0;
@@ -3072,7 +2462,6 @@ function initCharts(){
     const a=project(projInv,projAho,rate,PROJ), b=project(projCash,0,PROJ_CASH,PROJ);
     return a.map((v,i)=>v+(b[i]||0));
   };
-  // v159 · hasta el mes de jubilación del escenario elegido
   const JP=jubPlan();
   const RETIRE_END_YEAR=JP.anio;
   const monthsToRetire=(JP.anio-lastRec.year)*12+(JP.mes-lastRec.month);
@@ -3086,16 +2475,13 @@ function initCharts(){
   let lbl=histRecords[histRecords.length-1].label;
   for(let i=0;i<PROJ;i++){lbl=nextLabel(lbl);projL.push(lbl);}
   const allL=[...histL,...projL];
-  // Real line filtered by the current chip selection
   const patD=[...histRecords.map(r=>selectedPortion(r)),...Array(PROJ).fill(null)];
   const nullH=Array(N-1).fill(null);
   const projC=[...nullH,projBase,...cons],projB=[...nullH,projBase,...base],projO=[...nullH,projBase,...opt],projS=[...nullH,projBase,...sup];
   const ptR=histRecords.map(r=>r.isLive?5:(r.ap?4:0));
   const ptS=histRecords.map(()=>'circle');
   const ptC=histRecords.map(r=>r.isLive?'#1A7A3A':(r.ap?'#D35400':'#0B3D91'));
-
   if(chartPat)chartPat.destroy();
-  // Register zoom plugin if available (embebido, offline)
   try{
     if(window.ChartZoom&&Chart&&!Chart._zoomRegistered){Chart.register(window.ChartZoom);Chart._zoomRegistered=true;}
     else if(window.chartjsPluginZoom&&Chart&&!Chart._zoomRegistered){Chart.register(window.chartjsPluginZoom);Chart._zoomRegistered=true;}
@@ -3133,12 +2519,10 @@ function initCharts(){
       scales:{
         x:{grid:{color:'rgba(0,0,0,.04)'},ticks:{color:'#8A97AB',font:{size:10},maxRotation:0,autoSkip:true,
             callback(v){
-              // v is the category (data) index — use it directly, NOT the tick position,
-              // so labels stay aligned with their real month when zoomed
               const l=(typeof this.getLabelForValue==='function')?this.getLabelForValue(v):allL[v];
               if(chartPat&&chartPat.scales&&chartPat.scales.x){
                 const range=chartPat.scales.x.max-chartPat.scales.x.min;
-                if(range<=14)return l; // zoomed to ~1 year: show every month
+                if(range<=14)return l;
                 if(range<=40)return(l&&(l.startsWith('Ene')||l.startsWith('Jul')))?l:null;
               }
               return(l&&l.startsWith('Ene'))?l.replace('Ene-',"'"):null;}}},
@@ -3146,7 +2530,6 @@ function initCharts(){
       }
     }
   });
-
   const sl=records.slice(-18);
   if(chartIG)chartIG.destroy();
   chartIG=new Chart(document.getElementById('cIG'),{
@@ -3161,11 +2544,10 @@ function initCharts(){
       scales:{x:{grid:{display:false},ticks:{color:'#8A97AB',font:{size:9},maxRotation:45,autoSkip:true}},
         y:{grid:{color:'rgba(0,0,0,.04)'},ticks:{color:'#8A97AB',font:{size:9},callback:v=>fmtK(v)+'€'}}}}
   });
-
   const nowP=new Date();
   const liveP=buildLiveRecord(nowP.getFullYear(),nowP.getMonth()+1);
   const lr=(liveP&&liveP.hasData)?liveP:last();
-  const ca=getCash(lr),fo=getFondos(lr),ac=getAcc(lr),tot=ca+fo+ac||1; // getCash ya incluye bróker; getAcc solo acciones
+  const ca=getCash(lr),fo=getFondos(lr),ac=getAcc(lr),tot=ca+fo+ac||1;
   if(chartPie)chartPie.destroy();
   chartPie=new Chart(document.getElementById('cPie'),{
     type:'doughnut',
@@ -3177,7 +2559,6 @@ function initCharts(){
         titleColor:'#F9FAFB',bodyColor:'#CBD5E1',
         callbacks:{label(c){return c.label+': '+fmt(c.parsed)+'€ ('+Math.round(c.parsed/tot*100)+'%)';}}}}}
   });
-
   document.getElementById('pie-legend').innerHTML=
     [['Cash','#006D65',ca],['Fondos','#0B3D91',fo],['Acciones','#A05800',ac]]
     .filter(([,,v])=>v>0)
@@ -3187,27 +2568,21 @@ function initCharts(){
       <span style="font-weight:600">${fmt(v)}€</span>
       <span style="color:var(--faint);font-size:10.5px;margin-left:4px">${Math.round(v/tot*100)}%</span>
     </div>`).join('');
-
   try{renderPatBreakdown();}catch(e){fallo('renderPatBreakdown',e)}
-
-  // Build dynamic checkpoints: end of selected years up to 2045 (retirement)
-  const startLabel=histRecords[histRecords.length-1].label; // e.g. Jun-26
+  const startLabel=histRecords[histRecords.length-1].label;
   const startY=histRecords[histRecords.length-1].year;
   const startM=histRecords[histRecords.length-1].month;
   const checkYears=[];
   [2027,2030,2035,2040].forEach(y=>{if(y>=startY&&y<RETIRE_END_YEAR)checkYears.push(y);});
   if(RETIRE_END_YEAR>=startY)checkYears.push(RETIRE_END_YEAR);
-  // Map each checkpoint year (December) to an index in the projection array
   const chk=[],chl=[];
   checkYears.forEach(y=>{
-    // a diciembre de cada año, salvo el de la jubilación, que va a su mes
     const monthsFromStart=(y-startY)*12+((y===RETIRE_END_YEAR?JP.mes:12)-startM);
     if(monthsFromStart>0&&monthsFromStart<=PROJ){
-      chk.push(monthsFromStart-1); // project() arrays are 0-indexed from first projected month
+      chk.push(monthsFromStart-1);
       chl.push('Dic-'+String(y).slice(2));
     }
   });
-  // Render header
   const thead=document.getElementById('proj-thead');
   if(thead){
     thead.innerHTML='<th>Escenario</th><th>Valor fondos hoy</th>'+chl.map(l=>'<th>'+l+'</th>').join('');
@@ -3217,14 +2592,8 @@ function initCharts(){
     .map(([nm,d,cls])=>`<tr class="${cls}"><td>${nm}</td><td>${fmt(projBase)}€</td>
       ${chk.map(i=>`<td><strong>${fmt(d[i])}€</strong></td>`).join('')}</tr>`).join('');
 }
-
-// ═══════════════════════════════════════════════════════════════════════
-// ENTRY FORM — DYNAMIC LISTS
-// ═══════════════════════════════════════════════════════════════════════
 function renderFormLists(){
   const lr=last();
-
-  // ACCOUNTS
   document.getElementById('list-accounts').innerHTML=cfg.accounts.map(a=>{
     const latestEntry=getBalanceEntries('acc',a.id)[0];
     const val=latestEntry?latestEntry.amount:(lr.accounts_data?.[a.id]||0);
@@ -3295,8 +2664,6 @@ function renderFormLists(){
       </div>
     </div>`;
   }).join('');
-
-  // FUNDS
   document.getElementById('list-funds').innerHTML=cfg.funds.map(f=>{
     const latestVL=getBalanceEntries('fund',f.id)[0];
     const fd=lr.funds_data?.[f.id]||{vl:0,aport:0};
@@ -3405,11 +2772,7 @@ function renderFormLists(){
       </div>
     </div>`;
   }).join('');
-
-  // STOCKS (active only)
   renderStockTxList();
-
-  // DEBTS
   document.getElementById('list-debts').innerHTML=cfg.debts.length>0?
     cfg.debts.map(d=>{
       const val=lr.debts_data?.[d.id]||0;
@@ -3423,25 +2786,19 @@ function renderFormLists(){
       </div>`;
     }).join(''):
     '<p style="font-size:12px;color:var(--faint);padding:.375rem 0">Sin deudas registradas.</p>';
-
   calcSummary();
 }
-
-// ─── CALCULATIONS ────────────────────────────────────────────────────
 function calcSummary(){
-  // Use transaction list totals if user has entered transactions; else fall back to hidden fields
   const txTotal=sumaNeta(_ingresos);
   const rendNeto=(last().rendimientos||[]).reduce((s,r)=>s+(r.neto||0),0);
   const ing=txTotal>0?(txTotal+rendNeto):((n('fi-nom'))+(n('fi-ipt'))+(n('fi-otros'))+rendNeto);
   const cashCur=Array.from(document.querySelectorAll('.acc-input')).reduce((s,i)=>s+(parseFloat(i.value)||0),0);
   const fondosCur=Array.from(document.querySelectorAll('.fund-vl-input')).reduce((s,i)=>s+(parseFloat(i.value)||0),0);
-  // Aportaciones for the selected month come from fund_aport transactions
   const fy=parseInt(document.getElementById('fy')?.value)||last().year;
   const fmth=parseInt(document.getElementById('fm')?.value)||last().month;
   const monthPrefix=fy+'-'+String(fmth).padStart(2,'0');
   const aportsCur=transactions.filter(t=>t.type==='fund_aport'&&String(t.date||'').startsWith(monthPrefix))
     .reduce((s,t)=>s+(t.amount||0),0);
-  // Stock values come from last record's stocks_data, not form inputs
   const accCur=getAcc(last());
   const deudaCur=Array.from(document.querySelectorAll('.debt-input')).reduce((s,i)=>s+(parseFloat(i.value)||0),0);
   const pat=cashCur+fondosCur+accCur;
@@ -3449,18 +2806,14 @@ function calcSummary(){
   const cashPrev=pr?getCash(pr):0;
   const deltaCash=cashCur-cashPrev;
   const newAports=aportsCur;
-  // Gastos totales: fijos + estructurales + ocio
   const gastosFijos=getGastosFijosTotal();
   const gastosEst=sumaNeta(_gastosEst);
   const gastosOcio=sumaNeta(_gastosOcio);
   const gastosTotal=gastosFijos+gastosEst+gastosOcio;
-  // If user has filled in gastos detail, use that; otherwise estimate from Δcash
   const gas=gastosTotal>0?gastosTotal:Math.max(0,ing-deltaCash-newAports);
   const aho=deltaCash+newAports;
-  // Update gasto total display
   const gtEl=document.getElementById('gasto-total-display');
   if(gtEl)gtEl.textContent=gastosTotal>0?fmt(gastosTotal)+'€':'—';
-
   const set=(id,v,cls)=>{const el=document.getElementById(id);if(el){el.textContent=v;el.className=cls||'';}};
   const ingLbl=rendNeto>0?`${fmt(ing)}€ <small style="color:var(--teal)">(incl. ${fmt(rendNeto)}€ rendimientos)</small>`:(ing>0?fmt(ing)+'€':'—');
   const ingEl=document.getElementById('s-ing');if(ingEl)ingEl.innerHTML=ingLbl;
@@ -3470,20 +2823,16 @@ function calcSummary(){
   set('s-aho',ing>0?fmtE(aho):'—','pos');
   set('s-pat',fmt(pat)+'€');
 }
-
-
 function calcBuyTotal(){
   const shares=parseFloat(document.getElementById('ns-shares')?.value)||0;
   const priceRaw=parseFloat(document.getElementById('ns-price')?.value)||0;
   const costs=parseFloat(document.getElementById('ns-costs')?.value)||0;
   const cur=document.getElementById('ns-cur')?.value||'EUR';
   const rate=parseFloat(document.getElementById('ns-rate')?.value)||0;
-  // Toggle currency UI
   const isEur=cur==='EUR';
   const rateFld=document.getElementById('ns-rate-fld');if(rateFld)rateFld.style.display=isEur?'none':'';
   const lbl=document.getElementById('ns-cur-lbl');if(lbl)lbl.textContent=isEur?'€':cur;
   document.querySelectorAll('.ns-cur-lbl2').forEach(el=>el.textContent=cur);
-  // Price in EUR: rate is "1 € = X foreign", so EUR = foreign / rate
   const price=isEur?priceRaw:(rate>0?priceRaw/rate:0);
   const total=shares*price+costs;
   const prev=document.getElementById('buy-preview');
@@ -3493,8 +2842,6 @@ function calcBuyTotal(){
       (isEur?fmt2(price)+'€':fmt2(priceRaw)+' '+cur+' ÷ '+fmtR(rate)+' = '+fmt2(price)+'€')+' + '+fmt2(costs)+'€ gastos)';
   } else if(prev){prev.style.display='none';}
 }
-
-// ─── ADD/REMOVE ───────────────────────────────────────────────────────
 function addAccount(){
   const name=document.getElementById('new-acc-name').value.trim();
   if(!name)return;
@@ -3539,14 +2886,11 @@ function addStockBuy(){
   const editId=document.getElementById('ns-edit-id')?.value||'';
   if(!name||!shares||!priceRaw){toast('Rellena empresa, nº acciones y precio');return;}
   if(cur!=='EUR'&&rate<=0){toast('Introduce el tipo de cambio');return;}
-  const price=cur==='EUR'?priceRaw:Math.round((priceRaw/rate)*1e6)/1e6; // price per share in EUR
-  // If editing, remove old transaction
+  const price=cur==='EUR'?priceRaw:Math.round((priceRaw/rate)*1e6)/1e6;
   if(editId) transactions=transactions.filter(t=>t.id!==editId);
-  // Group under same stock id if company exists
   const existing=cfg.stocks.find(s=>s.name.toLowerCase()===name.toLowerCase());
   const sid=existing?existing.id:'stk_'+Date.now();
   if(!existing) cfg.stocks.push({id:sid,name,existing:false,currency:cur!=='EUR'?cur:undefined});
-  // Remember the idea + setup on the stock too (thesis is per-position)
   const stk=cfg.stocks.find(s=>s.id===sid);
   if(stk){if(idea){stk.idea=idea;stk.ideaOtros=idea==='otros'?ideaOtros:undefined;} if(setup)stk.setup=setup;}
   const txId='tx_'+Date.now();
@@ -3555,13 +2899,12 @@ function addStockBuy(){
   if(setup)ixtra.setup=setup;
   transactions.push({id:txId,stockId:sid,stockName:name,type:'buy',date,shares,price,
     costs,total:shares*price,name,mktval,year:date?parseInt(date.slice(0,4)):last().year,...cxtra,...ixtra});
-  // Update mktval in last record's stocks_data
   if(mktval>0){
     const lr=last();
     if(!lr.stocks_data) lr.stocks_data={};
     lr.stocks_data[sid]=mktval;
   }
-  recomputeAllStockGains(); // FIFO — a new buy changes cost basis of later sells
+  recomputeAllStockGains();
   save();openStockOp(null);renderStockTxList();renderAll();
   toast('Compra guardada: '+name+' · '+fmt(shares)+' acc × '+fmt(price)+'€');
 }
@@ -3571,7 +2914,6 @@ function addDebt(){
   if(!name)return;
   const id='dbt_'+Date.now();
   cfg.debts.push({id,name});
-  // Store initial balance in last record
   const lr=last();if(!lr.debts_data)lr.debts_data={};
   lr.debts_data[id]=bal;
   save();togglePanel('add-debt');renderFormLists();toast('Deuda añadida');
@@ -3580,7 +2922,6 @@ function removeDebt(id){
   cfg.debts=cfg.debts.filter(d=>d.id!==id);
   save();renderFormLists();toast('Deuda eliminada');
 }
-
 function editFundAport(ev,txId){
   if(ev)ev.preventDefault();
   const t=transactions.find(x=>x.id===txId);
@@ -3598,7 +2939,6 @@ function editFundAport(ev,txId){
   calcFaportParts(fid);
   toast('Editando aportación — modifica y Guardar');
 }
-
 function toggleFundAport(fid){
   const p=document.getElementById('faport-'+fid);
   if(p){p.classList.toggle('open');
@@ -3608,8 +2948,6 @@ function toggleFundAport(fid){
     }
   }
 }
-
-
 function calcFaportParts(fid){
   const amt=parseFloat(document.getElementById('faport-amt-'+fid)?.value)||0;
   const vl=parseFloat(document.getElementById('faport-vl-'+fid)?.value)||0;
@@ -3621,7 +2959,6 @@ function calcFaportParts(fid){
     prev.textContent='';
   }
 }
-
 function addFundAport(fid){
   const amt=parseFloat(document.getElementById('faport-amt-'+fid)?.value)||0;
   if(amt<=0){toast('Introduce un importe mayor que 0');return;}
@@ -3640,29 +2977,21 @@ function addFundAport(fid){
     toast('Aportación guardada: +'+fmt2(amt)+'€'+(vlAdq>0?' ('+fmt2(amt/vlAdq)+' part. @ '+fmt2(vlAdq)+'€)':'')+' a '+(cfg.funds.find(f=>f.id===fid)?.name||fid));
   }
   save();
-  // Clear fields
   const amtEl=document.getElementById('faport-amt-'+fid);if(amtEl)amtEl.value='';
   const vlEl=document.getElementById('faport-vl-'+fid);if(vlEl)vlEl.value='';
   const prev=document.getElementById('faport-parts-'+fid);if(prev)prev.textContent='';
   renderFormLists();renderAll();
 }
-
 function deleteFundAport(ev,txId){
   if(ev)ev.preventDefault();
   if(!confirm('¿Eliminar esta aportación?'))return;
   transactions=transactions.filter(t=>t.id!==txId);
   save();renderFormLists();renderAll();toast('Aportación eliminada');
 }
-
-
-// ═══════════════════════════════════════════════════════════════════════
-// BALANCE LOG — date-stamped balances for accounts & funds
-// ═══════════════════════════════════════════════════════════════════════
 function toggleBalPanel(refType,refId){
   const p=document.getElementById('bal-'+refType+'-'+refId);
   if(p)p.classList.toggle('open');
 }
-// ─── STOCK VALUE with foreign-currency conversion ────────────────────
 function onStockCurChange(id){
   const cur=document.getElementById('svcur-'+id)?.value||'EUR';
   const isEur=cur==='EUR';
@@ -3702,14 +3031,12 @@ function addStockValue(id){
     if(price<=0||shares<=0||rate<=0){toast('Rellena precio, acciones y tipo de cambio');return;}
     eur=Math.round(price*shares/rate*100)/100;
     extra={currency:cur,rate,foreignPrice:price,shares};
-    // Remember currency+rate on the stock for next time
     const st=cfg.stocks.find(x=>x.id===id);if(st){st.currency=cur;}
   }
   balanceLog.push({id:'bal_'+Date.now(),refType:'stock',refId:id,date,amount:eur,...extra});
   save();renderStockTxList();renderAll();
   toast('Valor registrado: '+fmt2(eur)+'€'+(cur!=='EUR'?' ('+cur+')':'')+' a '+date);
 }
-
 function addBalance(refType,refId){
   const date=document.getElementById('bal-'+refType+'-date-'+refId)?.value||todayISO();
   const amt=parseFloat(document.getElementById('bal-'+refType+'-amt-'+refId)?.value);
@@ -3719,9 +3046,6 @@ function addBalance(refType,refId){
   const tn=refType==='acc'?'Saldo':(refType==='fund'?'VL':(refType==='broker'?'Liquidez':'Valor'));
   toast(tn+' registrado: '+fmt(amt)+'€ a '+date);
 }
-// ─── Actualizar fondo por cotización (VL × participaciones) ──────────
-// v169 · Las participaciones de cada fondo están en tus datos (fondo.parts y
-// cada valoración por VL); ya no hay cifras tuyas escritas aquí.
 const DEFAULT_FUND_PARTS={};
 function fundParts(id){const f=cfg.funds.find(x=>x.id===id);return (f&&f.parts>0)?f.parts:(DEFAULT_FUND_PARTS[id]||0);}
 function calcFundByVL(id){
@@ -3759,10 +3083,6 @@ function deleteBalance(ev,balId){
   balanceLog=balanceLog.filter(b=>b.id!==balId);
   save();renderFormLists();renderAll();toast('Registro eliminado');
 }
-
-// ═══════════════════════════════════════════════════════════════════════
-// RENDIMIENTOS DE CUENTAS
-// ═══════════════════════════════════════════════════════════════════════
 function toggleRendPanel(aid){
   const p=document.getElementById('rend-'+aid);
   if(p)p.classList.toggle('open');
@@ -3787,30 +3107,16 @@ function addRend(aid,aname){
   calcSummary();renderFormLists();
   toast('Rendimiento +'+fmt(neto)+'€ neto añadido');
 }
-
-// ═══════════════════════════════════════════════════════════════════════
-// GASTOS
-// ═══════════════════════════════════════════════════════════════════════
 let _gastosEst=[];
 let _gastosOcio=[];
-let _ingresos=[];  // working copy for the selected month (mirrors incomeLog entries of that month)
-
-// Persistent date-stamped logs (replace the old "save month" snapshot system)
-let incomeLog=[];   // [{id, date, desc, cat, amt, nd?}]
-let expenseLog=[];  // [{id, date, name, amt, cat, kind:'fijo'|'estructural'|'ocio', fijoId?}]
-let reembolsos=[];  // [{id, incomeId, expenseIds:[], notes:{eid:txt}, created}] — compensaciones Bizum
-let brokerFlows=[]; // [{id, date, brokerId, type:'aporta'|'retira', amount, accountId?}] — deposits/withdrawals to broker
-
-
-// Load the working arrays from the persistent logs for the selected month
+let _ingresos=[];
+let incomeLog=[];
+let expenseLog=[];
+let reembolsos=[];
+let brokerFlows=[];
 function loadMonthEntries(){
-  // v144 · Los apuntes compensados (el Bizum y los gastos que reembolsa) se
-  // siguen viendo en la lista —son movimientos reales del banco— pero llevan
-  // marca y NO suman en ningún total. Antes salían del ahorro y de "en qué
-  // gastas" pero seguían contando aquí, y los dos sitios no cuadraban.
   const _ci=(typeof compIncomeIds==='function')?compIncomeIds():new Set();
   const _ce=(typeof compExpenseIds==='function')?compExpenseIds():new Set();
-  // No month filter: load ALL entries, each carries its own date
   _ingresos=incomeLog.slice().sort((a,b)=>(b.date||'').localeCompare(a.date||''))
     .map(e=>({id:e.id,fecha:e.date,desc:e.desc,cat:e.cat,amt:e.amt,nd:e.nd,comp:_ci.has(e.id)}));
   _gastosEst=expenseLog.filter(e=>e.kind==='estructural').sort((a,b)=>(b.date||'').localeCompare(a.date||''))
@@ -3818,18 +3124,13 @@ function loadMonthEntries(){
   _gastosOcio=expenseLog.filter(e=>e.kind==='ocio').sort((a,b)=>(b.date||'').localeCompare(a.date||''))
     .map(e=>({id:e.id,name:e.name,amt:e.amt,cat:e.cat,date:e.date,comp:_ce.has(e.id)}));
 }
-// suma que ignora lo compensado — la que vale para cualquier total
 function sumaNeta(arr){ return (arr||[]).reduce((s,x)=>s+(x.comp?0:(x.amt||0)),0); }
 function nComp(arr){ return (arr||[]).filter(x=>x.comp).length; }
 function sumaComp(arr){ return (arr||[]).reduce((s,x)=>s+(x.comp?(x.amt||0):0),0); }
 const COMP_TAG='<span title="compensado: no cuenta en los totales" style="font-size:9.5px;background:var(--amber);color:#fff;border-radius:3px;padding:0 4px;margin-left:3px">comp</span>';
-
 function initGastosForm(){loadMonthEntries();renderGastosList();renderTxIngList();}
-
-// ─── INCOME TRANSACTIONS ────────────────────────────────────────────
 const ING_CATS={nomina:'Nómina',ipt:'IPT/Pensión',rend:'Rendimiento',extra:'Extraordinario',otro2:'Otro'};
 const ING_CSS={nomina:'cat-nomina',ipt:'cat-ipt',rend:'cat-rend',extra:'cat-extra',otro2:'cat-otro2'};
-
 let _incomeOpen=false;
 function toggleIncomeSection(){
   _incomeOpen=!_incomeOpen;
@@ -3877,7 +3178,6 @@ function renderTxIngList(){
         <span>Total ingresos${nC?` <span style="font-weight:400;font-size:11px;color:var(--muted)">· ${nC} compensado${nC!==1?'s':''} fuera (${fmt(sC)}€)</span>`:''}</span><span class="pos">${fmt(total)}€</span>
       </div>`
     :'<p style="font-size:11.5px;color:var(--faint);padding:.25rem 0">Sin ingresos introducidos. Usa el formulario de abajo para añadir.</p>';
-  // Sync hidden fields for calcSummary
   const nom=sumaNeta(_ingresos.filter(t=>t.cat==='nomina'));
   const ipt=sumaNeta(_ingresos.filter(t=>t.cat==='ipt'));
   const otros=sumaNeta(_ingresos.filter(t=>!['nomina','ipt'].includes(t.cat)));
@@ -3887,7 +3187,6 @@ function renderTxIngList(){
   if(hf('fi-otros'))hf('fi-otros').value=otros.toFixed(2);
   calcSummary();
 }
-
 function addIngTx(){
   const fecha=document.getElementById('ing-fecha')?.value||todayISO();
   const desc=document.getElementById('ing-desc')?.value.trim()||'Ingreso';
@@ -3911,7 +3210,6 @@ function addIngTx(){
   if(btn)btn.textContent='+ Añadir';
   loadMonthEntries();renderTxIngList();renderAll();
 }
-
 function editIngTx(idx){
   const t=_ingresos[parseInt(idx)];
   if(!t)return;
@@ -3920,7 +3218,6 @@ function editIngTx(idx){
   g('ing-desc',t.desc);
   g('ing-amt',t.amt);
   const catSel=document.getElementById('ing-cat');if(catSel)catSel.value=t.cat;
-  // Si la entrada tiene desglose de nómina, cargarlo en el formulario
   const full=incomeLog.find(e=>e.id===t.id)||t;
   if(full&&full.nd&&(full.nd.devengos||full.nd.deducciones)){
     loadNominaData(full.nd);
@@ -3931,18 +3228,16 @@ function editIngTx(idx){
     idxField.type='hidden';idxField.id='ing-edit-idx';
     document.getElementById('add-ing-panel')?.appendChild(idxField);
   }
-  idxField.value=t.id; // store the persistent entry id
+  idxField.value=t.id;
   const btn=document.getElementById('ing-add-btn');
   if(btn)btn.textContent='✓ Guardar cambios';
   document.getElementById('ing-desc')?.focus();
   toast('Editando — modifica y pulsa Guardar cambios');
 }
-
 function deleteIngTx(entryId){
   incomeLog=incomeLog.filter(e=>e.id!==entryId);
   save();loadMonthEntries();renderTxIngList();renderAll();toast('Ingreso eliminado');
 }
-
 function addNominaAsTx(){
   const liq=parseFloat(document.getElementById('n-liq')?.textContent?.replace(/[^\d,.]/g,'').replace(',','.'))||0;
   if(liq<=0){toast('Calcula primero la nómina arriba');return;}
@@ -3954,15 +3249,12 @@ function addNominaAsTx(){
   document.getElementById('nom-toggle-btn')?.classList.remove('open');
   toast('Nómina guardada: '+fmt(liq)+'€ líquidos ('+fecha+')');
 }
-
 const CAT_LABELS={hogar:'Hogar',alimentacion:'Alimentación',luz:'Luz',agua:'Agua',suministros:'Suministros',suscripciones:'Suscripciones',estanco:'Estanco',vehiculo:'Vehículo',salud:'Salud',
   restaurante:'Restaurante',ropa:'Ropa',viaje:'Viaje',ocio:'Ocio',otro:'Otro'};
 const CAT_CSS={hogar:'cat-hogar',alimentacion:'cat-alimentacion',luz:'cat-luz',agua:'cat-agua',suministros:'cat-suministros',suscripciones:'cat-suscripciones',estanco:'cat-estanco',vehiculo:'cat-vehiculo',salud:'cat-salud',
   restaurante:'cat-restaurante',ropa:'cat-ropa',viaje:'cat-viaje',ocio:'cat-ocio',otro:'cat-otro'};
-
 function renderGastosList(){
   renderFijosList();
-  // Populate category selects with all categories (incl. new ones)
   ['gest-cat','gocio-cat'].forEach(id=>{const sel=document.getElementById(id);if(sel){const cur=sel.value;sel.innerHTML=Object.entries(CAT_LABELS).map(([k,v])=>'<option value="'+k+'">'+v+'</option>').join('');if(cur)sel.value=cur;}});
   const mkRows=(arr,kind)=>arr.length?arr.map((g)=>`
     <div class="gasto-item"${g.comp?' style="opacity:.55"':''}>
@@ -3985,10 +3277,8 @@ function renderGastosList(){
   };
   const el1=document.getElementById('list-gastos-est');
   const el2=document.getElementById('list-gastos-ocio');
-  // Populate filter category dropdown (once + keep selection)
   const fcat=document.getElementById('gf-cat');
   if(fcat){const cur=fcat.value;fcat.innerHTML='<option value="">Todas las categorías</option>'+Object.entries(CAT_LABELS).map(([k,v])=>'<option value="'+k+'">'+v+'</option>').join('');if(cur)fcat.value=cur;}
-  // Read filter values
   const fText=(document.getElementById('gf-text')?.value||'').trim().toLowerCase();
   const fC=document.getElementById('gf-cat')?.value||'';
   const fFrom=document.getElementById('gf-from')?.value||'';
@@ -4027,7 +3317,6 @@ function toggleColl(id){
   if(!b)return;const open=b.style.display!=='none';
   b.style.display=open?'none':'';if(a)a.textContent=open?'▾':'▴';
 }
-
 function deleteExpense(entryId){
   expenseLog=expenseLog.filter(e=>e.id!==entryId);
   save();loadMonthEntries();renderGastosList();renderAll();toast('Gasto eliminado');
@@ -4051,7 +3340,7 @@ function addGastoEst(){
   const date=document.getElementById('gest-date')?.value||todayISO();
   const editId=document.getElementById('gest-edit-id')?.value||'';
   if(!name||amt<=0){toast('Introduce descripción e importe');return;}
-  if(editId){const e=expenseLog.find(x=>x.id===editId);const oldCat=e?e.cat:null;if(e){if(e.name&&e.name!==name&&/^exp_/.test(String(e.id))){e.alias=e.alias||[];if(!e.alias.includes(e.name))e.alias.push(e.name);}e.name=name;e.amt=amt;e.cat=cat;e.date=date;}   /* v164 · el nombre del banco se recuerda */document.getElementById('gest-edit-id').value='';
+  if(editId){const e=expenseLog.find(x=>x.id===editId);const oldCat=e?e.cat:null;if(e){if(e.name&&e.name!==name&&/^exp_/.test(String(e.id))){e.alias=e.alias||[];if(!e.alias.includes(e.name))e.alias.push(e.name);}e.name=name;e.amt=amt;e.cat=cat;e.date=date;}   document.getElementById('gest-edit-id').value='';
     if(e&&oldCat!==cat)recatByConcept(name,cat);}
   else expenseLog.push({id:'ge_'+Date.now(),date,name,amt,cat,kind:'estructural'});
   save();
@@ -4065,7 +3354,7 @@ function addGastoOcio(){
   const date=document.getElementById('gocio-date')?.value||todayISO();
   const editId=document.getElementById('gocio-edit-id')?.value||'';
   if(!name||amt<=0){toast('Introduce descripción e importe');return;}
-  if(editId){const e=expenseLog.find(x=>x.id===editId);const oldCat=e?e.cat:null;if(e){if(e.name&&e.name!==name&&/^exp_/.test(String(e.id))){e.alias=e.alias||[];if(!e.alias.includes(e.name))e.alias.push(e.name);}e.name=name;e.amt=amt;e.cat=cat;e.date=date;}   /* v164 · el nombre del banco se recuerda */document.getElementById('gocio-edit-id').value='';
+  if(editId){const e=expenseLog.find(x=>x.id===editId);const oldCat=e?e.cat:null;if(e){if(e.name&&e.name!==name&&/^exp_/.test(String(e.id))){e.alias=e.alias||[];if(!e.alias.includes(e.name))e.alias.push(e.name);}e.name=name;e.amt=amt;e.cat=cat;e.date=date;}   document.getElementById('gocio-edit-id').value='';
     if(e&&oldCat!==cat)recatByConcept(name,cat);}
   else expenseLog.push({id:'go_'+Date.now(),date,name,amt,cat,kind:'ocio'});
   save();
@@ -4073,12 +3362,9 @@ function addGastoOcio(){
   togglePanel('add-ocio',true);loadMonthEntries();renderGastosList();renderAll();toast('Gasto de ocio guardado');
 }
 function getGastosFijosTotal(){
-  // Sum of all fijo entries currently shown (for the summary total in the form)
   const _ce=(typeof compExpenseIds==='function')?compExpenseIds():new Set();
   return expenseLog.filter(e=>e.kind==='fijo').reduce((s,e)=>s+(_ce.has(e.id)?0:(e.amt||0)),0);
 }
-
-// Populate the fijo-type dropdown and list all fijo payments (dated)
 function renderFijosList(){
   const sel=document.getElementById('gfijo-tipo');
   if(sel){
@@ -4104,7 +3390,6 @@ function renderFijosList(){
   }
   calcSummary();
 }
-
 function addGastoFijoPago(){
   const fijoId=document.getElementById('gfijo-tipo')?.value||'';
   const amt=parseFloat(document.getElementById('gfijo-amt')?.value)||0;
@@ -4119,7 +3404,6 @@ function addGastoFijoPago(){
   document.getElementById('gfijo-amt').value='';
   togglePanel('add-fijo-pago',true);loadMonthEntries();renderGastosList();renderAll();toast('Pago fijo guardado: '+fname+' '+fmt(amt)+'€');
 }
-
 function editExpenseFijo(id){
   const e=expenseLog.find(x=>x.id===id);if(!e)return;
   const p=document.getElementById('add-fijo-pago');if(p&&!p.classList.contains('open'))p.classList.add('open');
@@ -4153,7 +3437,6 @@ function editExpense(kind,id){
   if(panel){panel.scrollIntoView({behavior:'smooth',block:'center'});const nm=document.getElementById(pre+'-name');if(nm)setTimeout(()=>nm.focus(),300);}
   toast('✏️ Editando «'+(e.name||'').slice(0,24)+'» — cambia y pulsa Añadir');
 }
-
 function addGastoFijo(){
   const name=document.getElementById('new-fijo-name')?.value.trim();
   if(!name){toast('Introduce el nombre del concepto');return;}
@@ -4162,7 +3445,6 @@ function addGastoFijo(){
   document.getElementById('new-fijo-name').value='';
   save();renderFijosList();toast('Concepto creado: '+name);
 }
-
 function removeGastoFijo(id){
   cfg.gastos_fijos=(cfg.gastos_fijos||[]).filter(f=>f.id!==id);
   save();renderFijosList();renderAll();toast('Concepto eliminado');
@@ -4172,17 +3454,8 @@ function collectGastosData(){
   expenseLog.filter(e=>e.kind==='fijo').forEach(e=>{fijos[e.fijoId]=(fijos[e.fijoId]||0)+e.amt;});
   return{fijos,estructurales:[..._gastosEst],ocio:[..._gastosOcio]};
 }
-
-// ═══════════════════════════════════════════════════════════════════════
-// GASTOS DASHBOARD
-// ═══════════════════════════════════════════════════════════════════════
 let chartGastosPie=null,chartGastosBar=null;
 function renderGastosDashboard(){
-  // v130 · esto leía last().gastos_data, que es el último registro mensual
-  // GUARDADO (enero de 2026) y venía vacío. Ahora sale del registro de gastos
-  // de verdad, y se agrupa por categoría, que es como los tienes clasificados:
-  // el reparto fijo/estructural/ocio no dice nada cuando más de mil gastos
-  // están marcados como estructurales.
   const M=(typeof mesesConDatos==='function')?mesesConDatos():[];
   const ymAct=M.length?M[M.length-1]:String(todayISO()).slice(0,7);
   const G=gastosMes(ymAct);
@@ -4229,7 +3502,6 @@ function renderGastosDashboard(){
     if(legEl)legEl.innerHTML='<span style="color:var(--muted)">Sin gastos apuntados en '+ymAct+'.</span>';
   }
   if(chartGastosBar)chartGastosBar.destroy();
-  // las cinco categorías más gordas del último mes, seguidas a lo largo del año
   const topCats=G.cats.slice(0,5).map(c=>c.cat);
   const dsCats=topCats.map((c,i)=>({label:catNombre(c),backgroundColor:PAL[i],barPercentage:.85,
     data:serie.map(x=>{const f=x.g.cats.find(z=>z.cat===c);return f?Math.round(f.v):0;})}));
@@ -4258,20 +3530,13 @@ function renderGastosDashboard(){
     if(typeof markScrollables==='function')markScrollables(detEl);
   }
 }
-
-
-
-// ─── NEW STOCK OPERATION FUNCTIONS ──────────────────────────────────
 function openStockOp(type){
-  // Close both panels first
   document.getElementById('stock-op-buy')?.classList.remove('open');
   document.getElementById('stock-op-sell')?.classList.remove('open');
-  // Clear edit IDs
   const eid1=document.getElementById('ns-edit-id');if(eid1)eid1.value='';
   const eid2=document.getElementById('sv-edit-id');if(eid2)eid2.value='';
   if(type==='buy'){
     document.getElementById('stock-op-buy')?.classList.add('open');
-    // Set today's date as default
     const dEl=document.getElementById('ns-date');
     if(dEl&&!dEl.value) dEl.value=todayISO();
     document.getElementById('ns-name')?.focus();
@@ -4279,7 +3544,6 @@ function openStockOp(type){
     document.getElementById('stock-op-sell')?.classList.add('open');
     const dEl=document.getElementById('sv-date');
     if(dEl&&!dEl.value) dEl.value=todayISO();
-    // Populate dropdown with stocks currently in portfolio (open positions with remaining shares)
     const sel=document.getElementById('sv-stock');
     if(sel){
       const agg=getStockAggregates();
@@ -4296,7 +3560,6 @@ function openStockOp(type){
     document.getElementById('sv-stock')?.focus();
   }
 }
-
 function calcSellOp(){
   const sid=document.getElementById('sv-stock')?.value||'';
   const shares=parseFloat(document.getElementById('sv-shares')?.value)||0;
@@ -4316,7 +3579,6 @@ function calcSellOp(){
   const stock=cfg.stocks.find(s=>s.id===sid);
   if(stock){
     const editId=document.getElementById('sv-edit-id')?.value||'';
-    // Build FIFO lots from buys minus shares already sold (excluding the sell being edited)
     const txs=transactions.filter(t=>t.stockId===stock.id&&(t.type==='buy'||t.type==='sell')&&t.id!==editId)
       .slice().sort((a,b)=>{const d=(a.date||'').localeCompare(b.date||'');return d!==0?d:(a.type==='buy'?-1:1);});
     const lots=[];
@@ -4338,7 +3600,6 @@ function calcSellOp(){
     +(irpf>0?' · IRPF est.: <strong class="neg">'+fmt(irpf)+'€</strong>':'')
     +(shares>avail+1e-6?'<br><span style="color:var(--red)">⚠ Vendes '+fmt(shares)+' pero solo tienes '+fmt(avail)+' acc disponibles</span>':'');
 }
-
 function addStockSell(){
   const sid=document.getElementById('sv-stock')?.value||'';
   const shares=parseFloat(document.getElementById('sv-shares')?.value)||0;
@@ -4353,10 +3614,9 @@ function addStockSell(){
   if(!sid){toast('Elige una acción de la cartera');return;}
   if(!shares||!priceRaw){toast('Rellena nº acciones y precio');return;}
   if(cur!=='EUR'&&rate<=0){toast('Introduce el tipo de cambio');return;}
-  const price=cur==='EUR'?priceRaw:Math.round((priceRaw/rate)*1e6)/1e6; // EUR per share
+  const price=cur==='EUR'?priceRaw:Math.round((priceRaw/rate)*1e6)/1e6;
   const stock=cfg.stocks.find(s=>s.id===sid);
   if(!stock){toast('Acción no encontrada');return;}
-  // Verify available shares (excluding the sell being edited)
   const agg=getStockAggregates();
   let avail=agg[sid]?agg[sid].totalShares:0;
   if(editId){const prevSell=transactions.find(t=>t.id===editId);if(prevSell)avail+=prevSell.shares||0;}
@@ -4364,7 +3624,7 @@ function addStockSell(){
     toast('No puedes vender '+fmt(shares)+' acc — solo tienes '+fmt(avail)+' en cartera');return;
   }
   if(editId) transactions=transactions.filter(t=>t.id!==editId);
-  const total=shares*price-costs;
+  const total=shares*price;
   const txYear=date?parseInt(date.slice(0,4)):last().year;
   const txId='tx_'+Date.now();
   const cxtra=cur!=='EUR'?{currency:cur,rate,priceForeign:priceRaw}:{};
@@ -4378,10 +3638,7 @@ function addStockSell(){
   toast((fullySold?'✅ Posición cerrada':'Venta registrada')+' · '+stock.name
     +' · P/L (FIFO): '+(gl>=0?'+':'')+fmt(gl)+'€');
 }
-
-// Section collapse state
 let _stockSections={open:false,movs:false,closed:false,broker:false};
-
 function renderBrokerLiquiditySummary(){
   const el=document.getElementById('broker-liq-summary');
   if(!el)return;
@@ -4397,7 +3654,6 @@ function renderBrokerLiquiditySummary(){
       '<span style="font-size:12.5px">Total: <strong>'+fmt(total)+'€</strong> <small style="color:var(--faint)">(cuenta como cash)</small></span>'+
     '</div></div>';
 }
-
 function renderBrokerLiquidityList(){
   const el=document.getElementById('broker-liq-list');
   if(!el)return;
@@ -4439,7 +3695,6 @@ function renderBrokerLiquidityList(){
           '</div>'+
         '</div>'+
       '</div>'+
-      // Aportación / Retirada panel
       '<div class="add-panel" id="bflow-'+b.id+'" style="background:#EBF0FA;border-color:#B8CAEE;margin-top:.4rem">'+
         '<div class="add-panel-title" style="color:var(--navy)">Aportación / retirada de efectivo — '+b.name+'</div>'+
         '<div class="add-panel-row">'+
@@ -4463,7 +3718,6 @@ function renderBrokerLiquidityList(){
     '</div>';
   }).join('');
 }
-
 function brokerFlowsHtml(brokerId){
   const flows=(brokerFlows||[]).filter(f=>f.brokerId===brokerId)
     .sort((a,b)=>(b.date||'').localeCompare(a.date||''));
@@ -4479,7 +3733,6 @@ function brokerFlowsHtml(brokerId){
       '<a href="#" onclick="deleteBrokerFlow(event,&quot;'+f.id+'&quot;)" style="text-decoration:none">✕</a></span>').join(' · ')+
     (flows.length>8?' …':'')+'</div>';
 }
-
 function toggleBrokerFlowPanel(brokerId){
   const p=document.getElementById('bflow-'+brokerId);
   if(p)p.classList.toggle('open');
@@ -4500,7 +3753,6 @@ function deleteBrokerFlow(ev,id){
   brokerFlows=brokerFlows.filter(f=>f.id!==id);
   save();renderStockTxList();toast('Movimiento eliminado');
 }
-
 function addBroker(){
   const name=document.getElementById('new-broker-name')?.value.trim();
   if(!name){toast('Introduce el nombre del broker');return;}
@@ -4533,7 +3785,6 @@ function toggleStockSection(which){
   if(div)div.style.display=on?'block':'none';
   if(btn)btn.textContent=(on?'▾ Ocultar ':'▸ Ver ')+label;
 }
-
 function renderStockOpenSummary(){
   const el=document.getElementById('stock-open-summary');
   if(!el)return;
@@ -4560,7 +3811,6 @@ function renderStockOpenSummary(){
       (pl!==null?'<span style="font-size:12.5px">Revalorización: <strong class="'+(pl>=0?'pos':'neg')+'">'+(pl>=0?'+':'')+fmt(pl)+'€'+(plPct!==null?' ('+(plPct>=0?'+':'')+plPct+'%)':'')+'</strong></span>':'<span style="font-size:11px;color:var(--faint)">Actualiza valores con "+ Valor"</span>')+
     '</div></div>';
 }
-
 function renderStockClosedSummary(){
   const el=document.getElementById('stock-closed-summary');
   if(!el)return;
@@ -4579,14 +3829,12 @@ function renderStockClosedSummary(){
       '<span style="font-size:12.5px">Resultado '+nowY+': <strong class="'+(yearPL>=0?'pos':'neg')+'">'+(yearPL>=0?'+':'')+fmt(yearPL)+'€</strong></span>'+
     '</div></div>';
 }
-
 function renderStockClosedList(){
   const el=document.getElementById('stock-closed-list');
   if(!el)return;
   const sells=transactions.filter(t=>t.type==='sell')
     .sort((a,b)=>(b.date||'').localeCompare(a.date||''));
   if(!sells.length){el.innerHTML='<p style="font-size:11.5px;color:var(--faint)">Sin operaciones cerradas.</p>';return;}
-  // Group by year
   const byYear={};
   sells.forEach(t=>{const y=t.year||parseInt((t.date||'').slice(0,4))||'?';(byYear[y]=byYear[y]||[]).push(t);});
   el.innerHTML=Object.entries(byYear).sort(([a],[b])=>b-a).map(([y,txs])=>{
@@ -4606,7 +3854,6 @@ function renderStockClosedList(){
       rows+'</div>';
   }).join('');
 }
-
 function populateSetupList(){
   const dl=document.getElementById('setup-list');
   if(!dl)return;
@@ -4616,7 +3863,6 @@ function populateSetupList(){
   ])].sort();
   dl.innerHTML=setups.map(s=>'<option value="'+s.replace(/"/g,'&quot;')+'">').join('');
 }
-
 function stockIdeaSelect(stockId){
   const s=cfg.stocks.find(x=>x.id===stockId)||{};
   const v=s.idea||'';
@@ -4649,7 +3895,6 @@ function setStockSetup(stockId,setup){
   save();populateSetupList();renderStockTxList();
   toast('Setup actualizado'+(setup?': '+setup:''));
 }
-
 function renderStockPositions(){
   const el=document.getElementById('stock-positions');
   if(!el) return;
@@ -4667,7 +3912,6 @@ function renderStockPositions(){
     const val=sInfo.amount||0;
     const invested=a.totalBoughtValue||0;
     const hasBuys=a.totalBoughtShares>0;
-    // proportional cost basis for remaining shares
     const costBasis=hasBuys?invested*(a.totalShares/a.totalBoughtShares):invested;
     const pl=val>0?(val-costBasis):null;
     const plPct=costBasis>0&&pl!==null?Math.round(pl/costBasis*100):null;
@@ -4703,11 +3947,9 @@ function renderStockPositions(){
             ['EUR','USD','GBP','CHF','JPY','SEK','NOK','DKK','CAD'].map(c=>'<option value="'+c+'"'+(defCur===c?' selected':'')+'>'+c+'</option>').join('')+
           '</select></div>'+
         '</div>'+
-        // EUR mode
         '<div class="add-panel-row" id="svcur-eurmode-'+s.id+'" style="'+(defCur==='EUR'?'':'display:none')+'">'+
           '<div class="fld"><label>Valor de mercado total (€)</label><input type="number" id="bal-stock-amt-'+s.id+'" placeholder="0" step="0.01" oninput="calcStockValueEUR(&quot;'+s.id+'&quot;)"></div>'+
         '</div>'+
-        // Foreign mode
         '<div id="svcur-fxmode-'+s.id+'" style="'+(defCur==='EUR'?'display:none':'')+'">'+
           '<div class="add-panel-row">'+
             '<div class="fld"><label>Precio por acción (<span class="svcur-lbl-'+s.id+'">'+defCur+'</span>)</label><input type="number" id="svcur-price-'+s.id+'" placeholder="0" step="0.0001" oninput="calcStockValueEUR(&quot;'+s.id+'&quot;)"></div>'+
@@ -4724,7 +3966,6 @@ function renderStockPositions(){
     '</div>';
   }).join('');
 }
-
 function renderStockTxList(){
   populateSetupList();
   renderStockPositions();
@@ -4735,7 +3976,6 @@ function renderStockTxList(){
   renderBrokerLiquidityList();
   const el=document.getElementById('stock-tx-list');
   if(!el) return;
-  // Populate the filter dropdown with stocks that have movements (preserve selection)
   const sel=document.getElementById('mov-filter');
   const movStockIds=[...new Set(transactions.filter(t=>t.type==='buy'||t.type==='sell').map(t=>t.stockId))];
   const movStocks=movStockIds.map(id=>({id,name:(cfg.stocks.find(s=>s.id===id)||{}).name||id}))
@@ -4777,7 +4017,6 @@ function renderStockTxList(){
     '</div>';
   }).join('');
 }
-
 function editStockTx(txId){
   const t=transactions.find(tx=>tx.id===txId);
   if(!t) return;
@@ -4803,7 +4042,6 @@ function editStockTx(txId){
     openStockOp('sell');
     setTimeout(function(){
       const g=function(id,v){const el=document.getElementById(id);if(el)el.value=v||'';};
-      // Ensure the sold stock is present in the dropdown even if now fully closed
       const sel=document.getElementById('sv-stock');
       if(sel&&t.stockId){
         if(![...sel.options].some(o=>o.value===t.stockId)){
@@ -4823,25 +4061,15 @@ function editStockTx(txId){
     },50);
   }
 }
-
 function deleteStockTx(txId){
   if(!confirm('¿Eliminar esta operación?')) return;
   const t=transactions.find(tx=>tx.id===txId);
   transactions=transactions.filter(tx=>tx.id!==txId);
-  // If it was a sell that marked stock as liquidated, reopen
   if(t&&t.type==='sell'&&t.fullyLiquidated) soldStocks.delete(t.stockId);
   recomputeAllStockGains();
   save();renderStockTxList();renderAll();
   toast('Operación eliminada');
 }
-
-
-// ─── SUBMIT ───────────────────────────────────────────────────────────
-
-
-// ═══════════════════════════════════════════════════════════════════════
-// HISTORICAL TABLE
-// ═══════════════════════════════════════════════════════════════════════
 function renderTable(){
   document.getElementById('hist-count').textContent=records.length+' meses registrados';
   const rows=[...records].reverse();
@@ -4851,7 +4079,6 @@ function renderTable(){
     const dc=delta!==null?(delta>=0?'pos':'neg'):'';
     const ds=delta!==null?((delta>=0?'+':'')+fmt(delta)+'€'):'—';
     const _c=recCifras(r)||{ing:r.ing||0,gas:r.gas||0,aho:r.aho||0,difiere:false};
-    // v129 · si el ahorro de ese mes lleva algo que no se repetirá, se marca
     const _ex=(function(){
       try{
         const ym=r.year+'-'+String(r.month).padStart(2,'0');
@@ -4876,13 +4103,11 @@ function renderTable(){
     </tr>`;
   }).join('');
 }
-
 function deleteRec(id){
   if(records.length<=5){toast('Mínimo 5 registros');return;}
   if(!confirm('¿Borrar '+id+'?'))return;
   records=records.filter(r=>r.id!==id);save();renderAll();toast('Eliminado');
 }
-
 function exportCSV(){
   const cols=['label','year','month','pat','ing','gas','aho','cash','fondos','acc'];
   const blob=new Blob([[cols.join(','),...records.map(r=>cols.map(c=>r[c]??'').join(','))].join('\n')],
@@ -4891,18 +4116,12 @@ function exportCSV(){
   a.href=URL.createObjectURL(blob);a.download='patrimonio_'+todayISO()+'.csv';
   a.click();URL.revokeObjectURL(a.href);
 }
-
 function resetSeed(){
   if(!confirm('¿Vaciar y empezar de cero? Se borran TODOS tus registros.\n\nDesde la v96 el programa no lleva ningún histórico dentro, así que esto deja la aplicación en blanco: recupera después desde tu copia de seguridad.'))return;
   if(!guardedAction('restaurar datos de ejemplo'))return;
   records=SEED.map(parseSeed);cfg={accounts:[...DEF_ACCOUNTS],funds:[...DEF_FUNDS],stocks:[...DEF_STOCKS],debts:[],brokers:[],gastos_fijos:[...DEF_GASTOS_FIJOS]};brokerFlows=[];
   transactions=[];soldStocks=new Set();balanceLog=[];save();renderAll();toast("Datos restaurados");
 }
-
-// ═══════════════════════════════════════════════════════════════════════
-// UI HELPERS
-// ═══════════════════════════════════════════════════════════════════════
-// ═══ AHORRO — tasa de ahorro puro + proyección ═══════════════════════
 let _ahBars=null,_ahCum=null,_ahProjChart=null;
 function ahResetZoom(which){
   const ch=which==='bars'?_ahBars:which==='cum'?_ahCum:_ahProjChart;
@@ -4910,13 +4129,9 @@ function ahResetZoom(which){
 }
 let _ahPeriod='12m', _ahCatPeriod='12m';
 let _ahFrom='', _ahTo='';
-// v110 · El rango por defecto acababa HOY, así que metía el mes en curso —
-// medio mes de gastos contra medio mes de ingresos — dentro de una media de 12
-// meses. El dashboard ya usaba solo meses CERRADOS (ahorroReal12); aquí no, y
-// por eso las dos pantallas daban cifras distintas de lo mismo.
 function ultimoDiaMesAnterior(){
   const t=new Date();
-  const d=new Date(t.getFullYear(),t.getMonth(),0); // día 0 del mes actual = último día del anterior
+  const d=new Date(t.getFullYear(),t.getMonth(),0);
   return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
 }
 function primerDiaHaceNMeses(n){
@@ -4941,7 +4156,7 @@ function ahSetRange(){
 function ahQuickRange(which){
   const t=new Date();const y=t.getFullYear();
   let from,to;
-  if(which==='12m'){from=primerDiaHaceNMeses(12);to=ultimoDiaMesAnterior();} // v110 · 12 meses CERRADOS
+  if(which==='12m'){from=primerDiaHaceNMeses(12);to=ultimoDiaMesAnterior();}
   else if(which==='anio'){from=y+'-01-01';to=y+'-12-31';}
   else if(which==='anterior'){from=(y-1)+'-01-01';to=(y-1)+'-12-31';}
   else {const M=ahorroMonthly();from=(M.length?M[0].month:'2015-01')+'-01';to=isoLocal(t);}
@@ -4972,42 +4187,8 @@ function ahCatQuickRange(which){
   else {const firstExp=expenseLog.map(x=>x.date).filter(Boolean).sort()[0];from=(firstExp||'2015-01-01').slice(0,10);to=isoLocal(t);}
   _ahCatFrom=from;_ahCatTo=to;ahCatSyncInputs();renderAhorroCats();
 }
-function compIncomeIds(){const s=new Set();reembolsos.forEach(r=>{if(r.incomeId)s.add(r.incomeId);(r.incomeIds||[]).forEach(i=>s.add(i));});return s;}  // v163 · una compensación puede llevar varios ingresos
+function compIncomeIds(){const s=new Set();reembolsos.forEach(r=>{if(r.incomeId)s.add(r.incomeId);(r.incomeIds||[]).forEach(i=>s.add(i));});return s;}
 function compExpenseIds(){const s=new Set();reembolsos.forEach(r=>{(r.expenseIds||[]).forEach(e=>s.add(e));});return s;}
-
-// ════════════════════════════════════════════════════════════════════
-// v126 · UN SOLO SITIO DONDE SE CALCULA EL MES
-// ════════════════════════════════════════════════════════════════════
-// Mismo problema que con los saldos, pero con el dinero que entra y sale.
-// Había CUATRO cálculos distintos del ahorro de un mes:
-//
-//   · ahorroMonthly()      quitaba intereses y dividendos, restaba lo que te
-//                          deben (pendDev)  → X € en junio de 2026
-//   · buildLiveRecord()    sumaba intereses, NO restaba lo que te deben
-//                          → X € el mismo mes
-//   · runConsulta()        sumaba intereses, NO restaba lo que te deben
-//   · el registro guardado números redondos escritos a mano hace meses
-//                          → Y € en julio de 2025 cuando fueron X
-//
-// Cuatro pantallas, cuatro respuestas a "¿cuánto ahorré?". La de junio de
-// 2026 se diferenciaba en Y €, que son los X € de la renta que
-// pagaste a mano y que Hacienda te va a devolver.
-//
-// A partir de aquí, todo pasa por mesCifras(). Los criterios, explícitos:
-//
-//   INGRESOS  · todo lo cobrado, incluidos intereses y dividendos: son dinero
-//               que entró en tu cuenta y se quedó. Se contabilizan además
-//               por separado (ingInv) porque en la cascada patrimonial no
-//               cuentan como ahorro sino como rentabilidad, y contarlos
-//               dos veces sería mentir.
-//             · fuera lo que ya está compensado con un reembolso.
-//   GASTOS    · todo lo pagado, MENOS lo que te tienen que devolver. Un pago
-//               duplicado que has reclamado no es tu gasto.
-//             · fuera lo compensado.
-//   AHORRO    · ingresos − gastos. Sin más.
-// Apuntes que la propia app se inventó al dar de alta el histórico antiguo:
-// un ingreso y un gasto por mes, deducidos del registro. No son movimientos
-// reales, así que un mes que solo tenga esto sigue mandando por su registro.
 function _esSintetico(x){
   const id=String((x&&x.id)||'');
   return id.startsWith('histexp_')||id.startsWith('histinc_');
@@ -5022,8 +4203,6 @@ function mesCifras(ym){
     if(_ci.has(x.id))return;
     const v=Number(x.amt)||0;
     ing+=v;
-    // los apuntes sintéticos del histórico no cuentan como "tener datos":
-    // se generaron a partir del propio registro y no son movimientos reales
     if(!_esSintetico(x))nApuntes++;
     if(x.cat==='rend'||x.cat==='dividendo')ingInv+=v;
   });
@@ -5039,19 +4218,14 @@ function mesCifras(ym){
   const r2=v=>Math.round(v*100)/100;
   return {ym, ing:r2(ing), ingInv:r2(ingInv), gas:r2(gas), gasBruto:r2(gasBruto),
     devuelto:r2(devuelto), aho:r2(ing-gas),
-    // ahorro "puro": sin la rentabilidad de las inversiones. Es el que usa la
-    // cascada patrimonial, donde intereses y dividendos ya entran por su lado.
     ahoPuro:r2(ing-ingInv-gas), nApuntes};
 }
-// Todos los meses que tienen algún apunte, ya calculados.
 function mesesConDatos(){
   const S=new Set();
   (typeof incomeLog!=='undefined'?incomeLog:[]).forEach(x=>{const m=String(x.date||'').slice(0,7);if(m)S.add(m);});
   (typeof expenseLog!=='undefined'?expenseLog:[]).forEach(x=>{const m=String(x.date||'').slice(0,7);if(m)S.add(m);});
   return [...S].sort();
 }
-// Un registro guardado puede llevar cifras escritas a mano de antes de
-// importar el banco. Si ese mes tiene apuntes, mandan los apuntes.
 function recCifras(r){
   if(!r)return null;
   const ym=r.year+'-'+String(r.month).padStart(2,'0');
@@ -5064,8 +4238,6 @@ function recCifras(r){
   return {ym, ing:Number(r.ing)||0, gas:Number(r.gas)||0, aho:Number(r.aho)||0,
     ingInv:0, ahoPuro:Number(r.aho)||0, nApuntes:0, fuente:'guardado', difiere:false};
 }
-// Reescribe en los registros las cifras deducidas de los apuntes, para que
-// las copias y la sincronización lleven los números buenos.
 function recPonerAlDia(){
   const desfasados=records.map(r=>({r,c:recCifras(r)})).filter(x=>x.c&&x.c.difiere);
   if(!desfasados.length){toast('Todos los meses guardados ya coinciden con tus apuntes');return;}
@@ -5086,19 +4258,13 @@ function recDesfasadosHTML(){
   return D.slice(0,6).map(x=>escapeHtml(x.r.label)+': guardado '+fmt2(x.c.guardado.aho)+'€ · real '+
       fmt2(x.c.aho)+'€').join('<br>')+(D.length>6?'<br>y '+(D.length-6)+' más…':'');
 }
-
 function ahorroMonthly(){
-  // v126 · un solo cálculo. savings incluye intereses y dividendos porque son
-  // dinero que entró y se quedó; savingsPuro los deja fuera, para la cascada
-  // patrimonial, donde ya entran contados como rentabilidad.
   return mesesConDatos().map(m=>{
     const c=mesCifras(m);
     return {month:m,income:c.ing,expense:c.gas,savings:c.aho,
       savingsPuro:c.ahoPuro,incomeInv:c.ingInv};
   });
 }
-// ── Recibos no mensuales (agua, IBI, seguros, Hacienda) ──────────────
-// Cada patrón: [regex, tipoPorDefecto si sólo hay 1 cargo]
 const RECEIPT_KW=[
   [/hidraqua|\baguas\b|aig[uü]es|emuasa|aquona|hidrogea|\bfacsa\b|canal isabel/i,'Trimestral'],
   [/seguro|\bprima\b|allianz|mapfre|l[ií]nea directa|zurich|\baxa\b|generali|mutua|reaseguro|pelayo|\bverti\b|catalana occidente|\bcaser\b|\breale\b|fiatc|balumba/i,'Anual'],
@@ -5110,12 +4276,6 @@ function normReceiptKey(name){
   s=s.replace(/[0-9]+/g,' ').replace(/[*\/.,#·:]/g,' ').replace(/\s+/g,' ').trim();
   return s.split(' ').filter(w=>w.length>1).slice(0,3).join(' ');
 }
-// v172 · El mismo recibo llega con nombres distintos según el banco o el
-// formato del extracto («AGUAS X, S.A.U.» y «AGUAS X, GESTION INTEG»;
-// «SEGUROS X Y REASEGUROS» y «Recibos Sepa Direct Debit transfer to
-// SEGUROS X…»). La clave pasa a ser la marca: la primera palabra con sustancia,
-// sin los prefijos del banco ni la forma jurídica. En los anuales, importes muy
-// distintos de la misma marca (dos pólizas, el IBI y la basura) siguen aparte.
 const RECEIPT_PREFIX=/^(?:recibos?\s+sepa\s+direct\s+debit\s+transfer\s+to\s+|recibos?\s+sepa\s+|recibo\s+(?:de\s+)?|adeudo\s+(?:sepa\s+)?(?:de\s+|por\s+)?|domiciliaci[oó]n\s+(?:de\s+)?|cargo\s+(?:por\s+)?(?:recibo\s+)?(?:de\s+)?)/i;
 const RECEIPT_VACIAS=new Set(['seguros','seguro','compania','cia','grupo','aguas','agua','gestion','servicios','servicio','sociedad','empresa','mutua','mutualidad','the','los','las','del']);
 function receiptMarca(name){
@@ -5147,7 +4307,6 @@ function detectReceipts(){
     if(avgGap!=null && avgGap>=25 && avgGap<=430){periodDays=avgGap;label=avgGap<115?'Trimestral':avgGap<250?'Semestral':'Anual';}
     else {label=def; periodDays=def==='Trimestral'?91:def==='Semestral'?182:365;}
     const next=new Date(new Date(last.date).getTime()+periodDays*864e5).toISOString().slice(0,10);
-    // v172 · si tocaba y no ha llegado; y si ya han pasado dos periodos, se da por acabado
     const pasado=(Date.parse(hoyR)-Date.parse(next))/864e5;
     if(pasado>periodDays)return;
     const atrasado=pasado>Math.max(10,periodDays*0.15);
@@ -5176,7 +4335,6 @@ function renderRecibos(){
     }).join('')+'</table></div>'+
     '<div style="font-size:10.5px;color:var(--muted);margin-top:.5rem">Detectados por concepto (agua, seguros, impuestos). El próximo cargo es una estimación por la separación de los anteriores; los ⚠ vencen en menos de 60 días. Los anuales suman ≈ '+fmt(anualTot)+'€/año.</div>';
 }
-// ═══ COMPENSACIONES / REEMBOLSOS (Bizum) ════════════════════════════
 let _reembForm=null;
 let _reembListOpen=false; try{_reembListOpen=ALM.getItem('dlv_reemblistopen')==='1';}catch(e){fallo('_reembListOpen',e)}
 function toggleReembList(){ _reembListOpen=!_reembListOpen; try{ALM.setItem('dlv_reemblistopen',_reembListOpen?'1':'0');}catch(e){fallo('ALM.setItem',e)} applyReembListVis(); }
@@ -5204,7 +4362,7 @@ function reembFillIncSel(){
 function reembPickIncome(id){
   _reembForm.incomeId=id||null;
   const inc=incomeLog.find(x=>x.id===id);
-  if(inc&&inc.date){ // ventana por defecto alrededor de la fecha del ingreso
+  if(inc&&inc.date){
     const d=new Date(inc.date+'T00:00:00');
     const from=new Date(d); from.setDate(from.getDate()-75);
     const to=new Date(d); to.setDate(to.getDate()+20);
@@ -5277,7 +4435,6 @@ function reembUndo(id){
   const rb=reembolsos.find(r=>r.id===id); if(!rb)return;
   if(!confirm('Deshacer esta compensación. El ingreso y sus gastos volverán a contar en ingresos, gastos y ahorro. ¿Continuar?'))return;
   reembolsos=reembolsos.filter(r=>r.id!==id);
-  // v163 · si al compensar quedó una diferencia apuntada aparte, se va con ella
   if(rb.resto&&rb.resto.id){ expenseLog=expenseLog.filter(x=>x.id!==rb.resto.id); incomeLog=incomeLog.filter(x=>x.id!==rb.resto.id); }
   save();
   renderReembolsos(); loadMonthEntries(); renderTxIngList(); renderGastosList(); renderAll();
@@ -5319,7 +4476,6 @@ function renderReembList(){
   });
   let totInc=0,totExp=0;
   const html=rows.map(rb=>{
-    // v163 · puede haber varios ingresos (cada uno te paga su parte de una comida)
     const incs=((rb.incomeIds&&rb.incomeIds.length)?rb.incomeIds:[rb.incomeId]).map(i=>incomeLog.find(x=>x.id===i)).filter(Boolean);
     const inc=incs.length===1?incs[0]:(incs.length?{date:incs[0].date,desc:incs.length+' ingresos: '+incs.map(x=>x.desc||'').join(', '),amt:incs.reduce((s,x)=>s+(x.amt||0),0)}:null);
     const incAmt=inc?(inc.amt||0):0; totInc+=incAmt;
@@ -5344,8 +4500,6 @@ function renderReembList(){
 }
 function renderReembolsos(){ renderReembForm(); renderReembList(); applyReembListVis(); }
 function renderAhorro(){
-
-
   const box=document.getElementById('ah-kpi');if(!box)return;
   const note=document.getElementById('ah-note');
   const M=ahorroMonthly();
@@ -5359,22 +4513,14 @@ function renderAhorro(){
   const rateP=incP>0?savP/incP:0;
   const nMonths=sel.length||1;
   const avgSavP=savP/nMonths, avgIncP=incP/nMonths, avgExpP=expP/nMonths;
-  // v146 · El mes en curso está a medias: si la nómina entra el día 25 y hoy es
-  // día 10, ese mes son todo gastos y ningún ingreso. Metido en la media
-  // histórica hundía la tasa y encima no cuadraba con el KPI de al lado, que sí
-  // termina en el último mes cerrado. Fuera hasta que el mes acabe.
   const _mesActual=new Date().getFullYear()+'-'+String(new Date().getMonth()+1).padStart(2,'0');
   const MH=M.filter(x=>x.month<_mesActual);
   const _baseH=MH.length?MH:M;
   const incAll=sum(_baseH.map(x=>x.income)),expAll=sum(_baseH.map(x=>x.expense)),savAll=incAll-expAll;
   const rateAll=incAll>0?savAll/incAll:0;
-  // v147 · el mes en curso está a medias y rebajaba la aportación proyectada
   const _m12=_baseH.slice(-12);
   const avgSav12=(_m12.reduce((s,x)=>s+x.savings,0))/(_m12.length||1);
   const kc=(t,v,s,c)=>'<div class="kpi"><div class="kpi-lbl">'+t+'</div><div class="kpi-val '+(c||'')+'" style="font-size:16px">'+v+'</div>'+(s?'<div style="font-size:10.5px;color:var(--muted)">'+s+'</div>':'')+'</div>';
-  // v110 · La cifra grande es SIN extraordinarios: es la que se repetirá el mes
-  // que viene y la única sobre la que puedes hacer planes. Debajo, en gris, la
-  // misma cifra contándolo todo, para que la diferencia esté siempre a la vista.
   const R=ahorroRango(fromM,toM);
   const nR=Math.max(1,sel.length||R.n);
   const sub=(txt)=>'<span style="color:var(--faint)">'+txt+'</span>';
@@ -5423,7 +4569,6 @@ function renderAhorro(){
       'en la media mensual y la tira hacia abajo. Para comparar de verdad, termina el rango en el mes anterior.</div>'
     : '';
   if(note)note.innerHTML=avisoParcial+'<div style="font-size:11.5px;color:var(--muted);margin-top:.4rem">La cifra grande va <strong>sin extraordinarios</strong>: es la que se va a repetir el mes que viene. En gris, debajo, la misma cifra contándolo todo. El <strong>ahorro puro</strong> es lo que no te gastas de tus ingresos por sueldo, IPT y extras; no incluye las rentas de tus inversiones (intereses, dividendos): esas son el fruto de lo ya ahorrado, y su rentabilidad la ves en Análisis.</div>'+notaExtra;
-  // Bars: income vs expense per month
   const dark=document.body.classList.contains('dark');
   const labels=M.map(x=>fmtMonth(x.month));
   if(_ahBars)_ahBars.destroy();
@@ -5433,14 +4578,12 @@ function renderAhorro(){
       {label:'Gastos',data:M.map(x=>x.expense),backgroundColor:'#B03020'}]},
     options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{labels:{font:{size:11},color:dark?'#A0AEC0':'#5A6A80'}},zoom:{zoom:{wheel:{enabled:true},pinch:{enabled:true},drag:{enabled:false},mode:'x'},pan:{enabled:true,mode:'x',modifierKey:null},limits:{x:{minRange:3}}},tooltip:{callbacks:{label:c=>c.dataset.label+': '+fmt(c.raw)+'€'}}},
       scales:{x:{grid:{display:false},ticks:{color:dark?'#A0AEC0':'#8A97AB',font:{size:9},maxTicksLimit:12}},y:{grid:{color:dark?'rgba(255,255,255,.08)':'rgba(0,0,0,.05)'},ticks:{color:dark?'#A0AEC0':'#8A97AB',font:{size:10},callback:v=>fmt(v)+'€'}}}}});
-  // Cumulative savings
   let acc=0;const cum=M.map(x=>{acc+=x.savings;return Math.round(acc*100)/100;});
   if(_ahCum)_ahCum.destroy();
   _ahCum=new Chart(document.getElementById('ah-cum'),{type:'line',
     data:{labels,datasets:[{data:cum,borderColor:'#0B3D91',backgroundColor:'rgba(11,61,145,.08)',borderWidth:2,fill:true,tension:.2,pointRadius:M.length>24?0:2}]},
     options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false},zoom:{zoom:{wheel:{enabled:true},pinch:{enabled:true},drag:{enabled:false},mode:'x'},pan:{enabled:true,mode:'x',modifierKey:null},limits:{x:{minRange:3}}},tooltip:{callbacks:{label:c=>fmt(c.raw)+'€ acumulado'}}},
       scales:{x:{grid:{display:false},ticks:{color:dark?'#A0AEC0':'#8A97AB',font:{size:9},maxTicksLimit:10}},y:{grid:{color:dark?'rgba(255,255,255,.08)':'rgba(0,0,0,.05)'},ticks:{color:dark?'#A0AEC0':'#8A97AB',font:{size:10},callback:v=>fmt(v)+'€'}}}}});
-  // Projection
   renderAhorroProjection(avgSav12);
   renderAhorroCats();
   renderRecibos();
@@ -5457,7 +4600,6 @@ function renderAhorroCats(){
   const dayMs=86400000;
   const fromD=new Date(fromS+'T00:00:00'), toD=new Date(toS+'T00:00:00');
   const durMs=Math.max(0,toD-fromD);
-  // v169 · el periodo anterior, contado en días y no en horas (sin UTC ni horario de verano)
   const prevToS=isoMasDias(fromS,-1), prevFromS=isoMasDias(prevToS,-isoDias(fromS,toS));
   const _ceC=compExpenseIds();
   expenseLog.forEach(x=>{if(_ceC.has(x.id))return;const d=x.date||'';if(!d)return;const c=x.cat||'otro';
@@ -5482,24 +4624,17 @@ function renderAhorroCats(){
   }).join('')+
   '<div style="font-size:10.5px;color:var(--muted);margin-top:.4rem">Total gastado ('+perTxt+'): '+fmt(total)+'€. La tendencia (▲/▼) compara con el periodo anterior equivalente; si no hay histórico previo, sale "—".</div>';
 }
-// v147 · Dos arreglos aquí. Uno: arrancaba del último CIERRE guardado, que
-// puede ser de hace semanas, mientras el panel arranca del patrimonio de hoy —
-// dos proyecciones de la misma app partiendo de sitios distintos. Dos: sumaba
-// tu ahorro mensual durante los 40 años del gráfico, jubilado incluido. Las
-// aportaciones paran cuando dejas de cobrar una nómina.
-// v159 · ya no es un número fijo: sale del escenario de jubilación elegido
 function renderAhorroProjection(avgSav){
   const proj=document.getElementById('ah-proj');if(!proj)return;
   const years=Math.max(1,Math.min(40,parseInt(document.getElementById('ah-years')?.value)||10));
   const rAnnual=Math.max(0,(parseFloat(document.getElementById('ah-return')?.value)||0)/100);
-  const rm=Math.pow(1+rAnnual,1/12)-1, n=years*12;   // v147 · equivalente mensual real
+  const rm=Math.pow(1+rAnnual,1/12)-1, n=years*12;
   let start=0;
   try{
     const nd=new Date(), lv=buildLiveRecord(nd.getFullYear(),nd.getMonth()+1);
     const lr=(lv&&lv.hasData)?lv:last();
     start=patOf(lr);
   }catch(e){ try{const lr=last();start=patOf(lr);}catch(_){fallo('lr',_)} }
-  // meses que te quedan aportando, desde hoy hasta el mes en que te jubilas
   const hoyD=new Date(), JP=jubPlan(), JUB_FIN_ANIO=JP.anio;
   const mesesAportando=Math.max(0,(JP.anio-hoyD.getFullYear())*12+(JP.mes-(hoyD.getMonth()+1)));
   const labels=[],data=[],aportData=[];
@@ -5528,16 +4663,11 @@ function renderAhorroProjection(avgSav){
     options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{labels:{font:{size:11},color:dark?'#A0AEC0':'#5A6A80'}},zoom:{zoom:{wheel:{enabled:true},pinch:{enabled:true},drag:{enabled:false},mode:'x'},pan:{enabled:true,mode:'x',modifierKey:null},limits:{x:{minRange:3}}},tooltip:{callbacks:{label:c=>c.dataset.label+': '+fmt(c.raw)+'€'}}},
       scales:{x:{grid:{display:false},ticks:{color:dark?'#A0AEC0':'#8A97AB',font:{size:10}}},y:{grid:{color:dark?'rgba(255,255,255,.08)':'rgba(0,0,0,.05)'},ticks:{color:dark?'#A0AEC0':'#8A97AB',font:{size:10},callback:v=>fmt(v)+'€'}}}}});
 }
-
-// ═══════════════════════════════════════════════════════════════════════
-// ANÁLISIS (Expectativa integrada) — lee directamente de los datos
-// ═══════════════════════════════════════════════════════════════════════
 const AN_IDEA_LABELS={value:'Value',tecnico:'Técnico',otros:'Otros','':'Sin idea'};
 const AN_EXIT_LABELS={objetivo:'Objetivo alcanzado',stop:'Stop / pérdida',tesis:'Cambió la tesis',rotacion:'Rotación',panico:'Pánico / emocional',otro:'Otro','':'Sin especificar'};
 const _cls=v=>v>=0?'pos':'neg';
 const _eurS=v=>(v==null||isNaN(v))?'—':(v>=0?'+':'')+fmt(v)+'€';
 const _pctS=v=>(v==null||isNaN(v))?'—':(v>=0?'+':'')+Math.round(v*100)+'%';
-
 function buildTradeOps(){
   const tx=transactions.filter(t=>t.type==='buy'||t.type==='sell');
   const byStock={}; tx.forEach(t=>{(byStock[t.stockId]=byStock[t.stockId]||[]).push(t);});
@@ -5558,8 +4688,6 @@ function buildTradeOps(){
     const isClosed=soldStocks.has(id)||rem<1e-6;
     if(isClosed) closed.push({id,name:nameOf(id),entry,exit,invested:soldCB>0?soldCB:boughtCost,pnl:rz,idea:ideaOf(id),setup:setupOf(id),exitReason:exitOf(id)});
     else{ const val=getStockInfo(id).amount||0; const inv=boughtCost-soldCB;
-      // v119 · para poder cuadrar contra DEGIRO hace falta saber de dónde sale
-      // cada número: títulos, cada compra y la fecha y el origen de la valoración
       const vb=balUltimo('stock',id);
       const pp=stockPartes(id);
       open.push({id,name:nameOf(id),entry,invested:inv,value:val,pnl:val-inv,
@@ -5574,12 +4702,6 @@ function buildTradeOps(){
   flows.sort((a,b)=>a.date.localeCompare(b.date));
   return {closed,open,flows,brokerCash:getBrokerLiquidityNow()};
 }
-
-// v169 · El valor final de la TIR se fecha el día de la última valoración, no
-// hoy. Si la última valoración es de hace seis semanas, contarla como de hoy
-// estira el plazo y la rentabilidad sale más baja de lo que es (con los datos
-// del 29/9 vistos el 10/11: 7,3 % en vez de 8,2 % en acciones). Si después de
-// la valoración hay una aportación, el final no se adelanta a ella.
 function fechaFinTIR(flows,refType,fecha){
   const hoy=todayISO();
   let f=fecha||null;
@@ -5602,8 +4724,6 @@ function _metricsFor(flows,holdings,realized,unreal){
   const avg=td>0?area/td:dep; const tp=(realized||0)+(unreal||0);
   return {rate,avgCapital:avg,peak,totalProfit:tp,realized:realized||0,unreal:unreal||0,retOnAvg:avg>0?tp/avg:null,firstDate:flows[0].date,totalDays:td};
 }
-
-// ── Fondos: aportaciones (fund_aport) + valor liquidativo actual ──
 function buildFundOps(){
   const funds=(cfg.funds||[]).map(f=>{
     const aports=transactions.filter(t=>t.type==='fund_aport'&&t.fundId===f.id&&t.date)
@@ -5634,14 +4754,10 @@ function fundMetrics(fund){
   const avg=td>0?area/td:dep;
   return {rate,avgCapital:avg,peak,totalProfit:fund.pnl,retOnAvg:avg>0?fund.pnl/avg:null,simple:fund.simple,firstDate:fund.flows[0].date,totalDays:td};
 }
-
 let _anScope='acciones';
 function setAnScope(s){
   _anScope=s;
   document.querySelectorAll('.an-scope').forEach(b=>b.classList.toggle('active',b.dataset.scope===s));
-  // toggle stock-only cards when viewing fondos
-  // v135 · an-cuadrepos faltaba: la ficha seguía a la vista en la pantalla de
-  // fondos, enseñando acciones, y ahí no se refresca nunca.
   const stockOnly=['an-disposition','an-evol-chart','an-chart','an-rec-chart','an-compras','an-closed','an-open','an-cuadrepos'];
   document.querySelectorAll('#panel-analisis .card').forEach(c=>{
     const isStockCard=c.querySelector('#an-disposition,#an-evol-chart,#an-chart,#an-rec-chart,#an-compras,#an-closed,#an-open,#an-cuadrepos');
@@ -5649,22 +4765,6 @@ function setAnScope(s){
   });
   renderAnalisis();
 }
-
-
-// ════════════════════════════════════════════════════════════════════
-// v126 · RENTABILIDAD POR BLOQUE, CON PERIODO
-// ════════════════════════════════════════════════════════════════════
-// Hasta ahora esta tabla solo sabía decir "desde el principio". Está bien
-// para saber cómo va la cosa en total, pero no responde a "¿qué tal ha ido
-// este año?". Con periodo, cada bloque se mide entre dos fechas:
-//
-//   beneficio del periodo = (valor al final − valor al principio) − lo que
-//                           metiste o sacaste por el medio
-//   rentabilidad          = TWR encadenada, que neutraliza el momento de las
-//                           aportaciones: es la del ACTIVO, no la tuya
-//
-// En "todo" se mantiene el cálculo de siempre, con su TIR anualizada, porque
-// ahí sí tiene sentido: hay años de historia detrás.
 let _anBloquePer='todo';
 function setAnBloquePer(p){
   _anBloquePer=p;
@@ -5679,24 +4779,9 @@ function anBloqueRango(){
   if(_anBloquePer==='1m')return {desde:isoMasMeses(hoy,-1),hasta:hoy,label:'en el último mes'};
   return {desde:isoMasAnios(hoy,-1),hasta:hoy,label:'en el último año'};
 }
-// TWR sobre una serie de valores con sus entradas de dinero.
-// La rentabilidad encadenada exige que TODAS las valoraciones vengan del mismo
-// sitio. Mezclarlas mide diferencias de método, no de mercado, y sale
-// cualquier cosa: con las fuentes mezcladas los fondos daban -56 % teniendo
-// +X € de beneficio, porque los totales mensuales del histórico saltan
-// entre X € y Y € de un mes a otro. Es el mismo sesgo que ya costó
-// una versión entera con la cartera de acciones.
-//
-// Así que se encadena sobre UNA fuente —la que más valoraciones aporte dentro
-// del periodo— y se devuelve qué trozo del periodo cubre de verdad, para que
-// la pantalla pueda decirlo en vez de dar un número que no es lo que dice.
 function twrSerie(puntos,flujos,desde,hasta){
   const porSrc={};
   (puntos||[]).forEach(p=>{const k=p.src||'unico';(porSrc[k]=porSrc[k]||[]).push(p);});
-  // No todas las fuentes valen lo mismo. La reconstrucción diaria y tus saldos
-  // con fecha son mediciones; el total mensual del histórico es un apunte a
-  // mano que en tu caso salta entre X € y Y € de un mes para otro.
-  // Se prefiere la fiable aunque tenga menos puntos.
   const RANGO={recon:3,saldo:3,unico:2,registro:1};
   let mejor=null;
   Object.entries(porSrc).forEach(([k,arr])=>{
@@ -5712,8 +4797,6 @@ function twrSerie(puntos,flujos,desde,hasta){
     const base=(A[i-1].val||0)+ap;
     if(base>0){
       const r=(A[i].val||0)/base;
-      // un salto de más de la mitad en un tramo sin flujo que lo explique no
-      // es mercado: es un dato mal metido
       if(Math.abs(r-1)>0.5)raros++;
       f*=r;ok=true;
     }
@@ -5725,23 +4808,14 @@ function twrSerie(puntos,flujos,desde,hasta){
     raros, incoherente:raros>Math.max(1,A.length*0.03),
     cobertura:pedido?Math.min(1,medido/pedido):1};
 }
-// Corta una serie por el periodo, arrastrando el último valor anterior como
-// punto de partida: sin él, el primer día del periodo saldría como si
-// hubieses empezado de cero.
 function _corta(S,desde,hasta,campo){
   const v=p=>({date:p.date,val:Number(p[campo])||0,src:p.src||null});
   const antes=desde?S.filter(p=>p.date<desde):[];
   const dentro=S.filter(p=>(!desde||p.date>=desde)&&(!hasta||p.date<=hasta));
   if(!dentro.length)return null;
   const partida=(desde&&antes.length)?v(antes[antes.length-1]):null;
-  // v126 · si no hay valoración ANTES del periodo, poner cero de partida
-  // convertiría toda la cartera en "beneficio". Se arranca en la primera
-  // valoración que sí existe y se dice desde cuándo se está midiendo.
   const arranque=partida||v(dentro[0]);
   const puntos=partida?[partida].concat(dentro.map(v)):dentro.map(v);
-  // Si la valoración de partida es MUY anterior al periodo pedido, la cifra
-  // abarca más tiempo del que dice. Pasa cuando llevas meses sin apuntar el
-  // valor de un fondo: el "último año" acaba midiendo diecisiete meses.
   const dias=(desde&&partida)?Math.round((Date.parse(desde)-Date.parse(partida.date))/864e5):0;
   return {partida,arranque,puntos,recortado:!partida&&!!desde,
     desfase:dias>40?dias:0,
@@ -5758,18 +4832,8 @@ function stkBloquePeriodo(desde,hasta){
   Object.keys(F).forEach(d=>{ if(d>d0&&(!hasta||d<=hasta))flujo+=F[d]; });
   const flujos=Object.keys(F).map(d=>({date:d,amount:F[d]}));
   return {valIni:c.valIni,valFin:c.valFin,flujo,recortado:c.recortado,desdeReal:d0,desfase:c.desfase,
-    ben:(c.valFin-c.valIni)-flujo, twr:twrSerie(c.puntos,flujos,desde||c.desdeReal,hasta)};
+    ben:(c.valFin-c.valIni)-flujo, med:capitalMedio(c.valIni,flujos,d0,hasta||todayISO()), twr:twrSerie(c.puntos,flujos,desde||c.desdeReal,hasta)};
 }
-
-// v128 · La serie agregada de fondos, en un solo sitio.
-// Tenías el valor de tus fondos en DOS lugares: los saldos con fecha
-// (balanceLog + la serie heredada) y el total mensual que guarda cada
-// registro del histórico. La tabla de bloques solo miraba los primeros y la
-// cascada patrimonial solo los segundos, así que para "este año" una decía
-// X € de revalorización y la otra Y €. La diferencia entera era el
-// punto de partida: X € (marzo de 2025, el último saldo con fecha) frente
-// a X € (diciembre de 2025, el total del registro).
-// Manda el saldo con fecha cuando existe; el registro rellena los meses que no.
 function fondosSerieAgregada(){
   const m=new Map();
   (typeof records!=='undefined'?records:[]).forEach(r=>{
@@ -5793,9 +4857,10 @@ function fondosSerieAgregada(){
     });
     if(hay)m.set(d,{v:Math.round(t*100)/100,src:'saldo'});
   });
+  const D=fondosDiaria();
+  if(D.length){ m.clear(); D.forEach(x=>m.set(x.date,{v:x.val,src:x.src})); }
   return [...m.entries()].map(([date,o])=>({date,val:o.v,src:o.src})).sort((a,b)=>a.date.localeCompare(b.date));
 }
-
 function fondosBloquePeriodo(desde,hasta){
   const agg=fondosSerieAgregada();
   if(!agg.length)return null;
@@ -5809,12 +4874,8 @@ function fondosBloquePeriodo(desde,hasta){
   const flujo=flujos.filter(x=>x.date>d0&&(!hasta||x.date<=hasta))
     .reduce((s,x)=>s+(x.amount||0),0);
   return {valIni:c.valIni,valFin:c.valFin,flujo,recortado:c.recortado,desdeReal:d0,desfase:c.desfase,
-    ben:(c.valFin-c.valIni)-flujo, twr:twrSerie(c.puntos,flujos,desde||c.desdeReal,hasta)};
+    ben:(c.valFin-c.valIni)-flujo, med:capitalMedio(c.valIni,flujos,d0,hasta||todayISO()), twr:twrSerie(c.puntos,flujos,desde||c.desdeReal,hasta)};
 }
-
-
-// Un porcentaje de rentabilidad con el signo contrario al beneficio es
-// imposible: si aparece, las valoraciones no dan para medirlo.
 function _twrContradice(X){
   if(!X||!X.twr||X.twr.rent==null||X.ben==null)return false;
   return (X.ben>1&&X.twr.rent<0)||(X.ben<-1&&X.twr.rent>0);
@@ -5831,11 +4892,9 @@ function _twrNota(X){
            ((t.rent>=0?'+':'')+(t.rent*100).toFixed(1))+'%';
   return '';
 }
-
 function renderAnalisisBlocks(){
   const box=document.getElementById('an-blocks'); if(!box)return;
   const {closed,open,flows,brokerCash}=buildTradeOps();
-  // v127 · el efectivo del bróker es cash, no cartera: fuera del bloque.
   const sHold=open.reduce((s,o)=>s+(o.value||0),0);
   const sReal=closed.reduce((s,o)=>s+(o.pnl||0),0), sUn=open.reduce((s,o)=>s+(o.pnl||0),0);
   const sM=flows.length?_metricsFor(flows,sHold,sReal,sUn):null;
@@ -5849,10 +4908,6 @@ function renderAnalisisBlocks(){
       {n:'Fondos',val:F.totalValue,ben:F.totalPnl,rate:fM?fM.rate:null,simple:F.totalInvested>0?F.totalPnl/F.totalInvested:null,col:'var(--gold)'},
     ];
   }else{
-    // v126 · en un periodo no vale mirar el beneficio acumulado: hay que
-    // comparar el valor de entrada con el de salida y descontar lo que metiste
-    // o sacaste por el medio. Y la rentabilidad es TWR, no TIR anualizada:
-    // anualizar un mes multiplica el ruido por doce.
     const A=stkBloquePeriodo(RG.desde,RG.hasta), Fp=fondosBloquePeriodo(RG.desde,RG.hasta);
     rowsData=[
       {n:'Acciones',val:A?A.valFin:sHold,ben:A?A.ben:null,rate:null,
@@ -5896,7 +4951,6 @@ function renderAnalisisBlocks(){
     '</table></div>'+
     '<div style="font-size:10.5px;color:rgba(255,255,255,.6);margin-top:.4rem">'+pie+'</div>';
 }
-
 function renderAnalisisFunds(){
   const box=document.getElementById('an-capital');
   const note=document.getElementById('an-capital-note');
@@ -5917,23 +4971,23 @@ function renderAnalisisFunds(){
     cardX('Capital medio empleado',agg?fmt(agg.avgCapital)+'€':'—','media ponderada por tiempo','',x=>fmt(x.m.avgCapital)+'€');
   if(note)note.innerHTML='<div style="font-size:11.5px;color:var(--muted);margin-top:.4rem">Los fondos se actualizan a mano (no hay fuente automática de valor liquidativo). Cuanto más al día tengas el VL en Datos entrada, más exacta será la rentabilidad. La <strong>rentabilidad simple</strong> compara el valor actual con lo aportado; la <strong>TIR</strong> tiene en cuenta cuándo aportaste cada cantidad.</div>';
 }
-
-const COBAS_REAL_ANCHORS=[];
 const FUND_SERIES={};
 let _fondoMode='eur';
-const _fondoSel={cobas:true,magal:true,azvalor:true};
+const _fondoSel={};
+function pintaFondoSel(){
+  const c=document.getElementById('fondo-sel'); if(!c)return; c.textContent='';
+  cfg.funds.forEach(f=>{ const b=document.createElement('button'); b.type='button'; b.className='btn-xs fondo-pill'+(_fondoSel[f.id]===false?'':' active'); b.textContent=f.name; b.onclick=()=>toggleFondo(f.id); c.appendChild(b); });
+}
 let _fondosChart=null;
 function setFondoMode(m){_fondoMode=m;document.querySelectorAll('.fondo-mode-btn').forEach(b=>b.classList.toggle('active',b.dataset.mode===m));renderFondos();}
 function toggleFondo(f){
-  const on=Object.values(_fondoSel).filter(Boolean).length;
-  if(_fondoSel[f]&&on<=1)return;
-  _fondoSel[f]=!_fondoSel[f];
-  document.querySelectorAll('.fondo-pill').forEach(b=>b.classList.toggle('active',_fondoSel[b.dataset.fund]));
+  if(_fondoSel[f]!==false&&cfg.funds.filter(x=>_fondoSel[x.id]!==false).length<=1)return;
+  _fondoSel[f]=_fondoSel[f]===false;
   renderFondos();
 }
 function renderFondos(){
   const cv=document.getElementById('fondos-chart'); if(!cv||typeof Chart==='undefined')return;
-  initRangeSelects('fondo',2017);
+  initRangeSelects('fondo',2017); pintaFondoSel();
   const b=rangeBounds('fondo');
   const isRent=_fondoMode==='rent';
   const dark=document.body.classList.contains('dark');
@@ -5943,7 +4997,6 @@ function renderFondos(){
     if(_fondoSel[fid]===false)return;
     const leg=fundSeriesLegacy(fid)||{};
     const F={name:fu.name,color:leg.color||'#0B3D91'};
-    // serie viva: tus saldos, y la rentabilidad recalculada sobre ellos
     const vs=fundValueSeries(fid);
     const src=(isRent
         ? vs.map(p=>{const t=fundTWR(fid,vs[0].date,p.date);return [p.date,t==null?0:t*100];})
@@ -5977,21 +5030,6 @@ function renderFondos(){
   const note=document.getElementById('fondos-note');
   if(note){const bits=[];cfg.funds.forEach(fu=>{const fid=fu.id;if(_fondoSel[fid]===false)return;const vs=fundValueSeries(fid);if(!vs.length)return;const lp=vs[vs.length-1];const tw=fundTWR(fid);const F={name:fu.name};const last=isRent?[lp.date,tw==null?0:tw*100]:[lp.date,lp.val];bits.push('<strong>'+F.name+'</strong>: '+(isRent?((last[1]>=0?'+':'')+last[1]+'%'):(fmt(last[1])+'€')));});note.innerHTML=bits.join(' · ');}
   try{renderFundCards();}catch(e){console.warn('fichas fondos',e);}
-}
-
-function injectCobasRealHistory(){
-  const existing=new Set(balanceLog.filter(b=>b.refType==='fund'&&b.refId==='cobas').map(b=>b.date));
-  let added=0;
-  FUND_ANCHORS().forEach(r=>{
-    if(existing.has(r[0]))return;
-    balanceLog.push({id:'bal_cobasreal_'+r[0].replace(/-/g,''),refType:'fund',refId:'cobas',date:r[0],amount:r[1],src:'cobas_real'});
-    added++;
-  });
-  save();
-  alert(added>0
-    ? (added+' anclajes de valor real de Cobas añadidos al histórico. Ahora el valor real de mercado queda disponible para cualquier mes pasado. Los valores actuales y el patrimonio histórico NO se han tocado.')
-    : 'Los anclajes de valor real de Cobas ya estaban en tus datos. Nada que añadir.');
-  renderFondos();
 }
 function renderAnalisis(){
   renderAnalisisBlocks();
@@ -6046,14 +5084,10 @@ function renderAnalisisStocks(){
     dHtml+='<div style="margin-top:1rem"><strong style="font-size:12px">Análisis por motivo de salida</strong><table style="width:100%;border-collapse:collapse;margin-top:.4rem;font-size:12px"><tr style="color:var(--muted);text-align:right"><td style="text-align:left">Motivo</td><td>Ops</td><td>Acierto</td><td>Beneficio</td><td>Ret.medio</td><td>Días</td></tr>'+rows.map(r=>'<tr><td style="text-align:left">'+(AN_EXIT_LABELS[r.k]||r.k)+'</td><td style="text-align:right">'+r.n+'</td><td style="text-align:right">'+Math.round(r.winRate*100)+'%</td><td style="text-align:right" class="'+_cls(r.benef)+'">'+_eurS(r.benef)+'</td><td style="text-align:right" class="'+_cls(r.ar)+'">'+_pctS(r.ar)+'</td><td style="text-align:right">'+Math.round(r.ad)+'</td></tr>').join('')+'</table></div>';
   } else { dHtml+='<p style="font-size:11.5px;color:var(--muted);margin-top:.75rem">Registra el <strong>motivo de salida</strong> en tus ventas para ver si vendes por método o por emoción.</p>'; }
   if(disp)disp.innerHTML=dHtml;
-
-  // ── Chart: P/L per operation (closed solid, open translucent) ──
   renderAnalisisChart(closed,open);
   try{renderRecorridoChart(closed,open);}catch(e){console.warn('recorrido',e);}
   try{renderAnalisisCompras();}catch(e){console.warn('compras',e);}
   renderAnalisisEvolution();
-
-  // ── Registro de cierres (read-only table) ──
   const cbox=document.getElementById('an-closed');
   if(cbox){
     const cc=closed.slice().sort((a,b)=>(b.exit||'').localeCompare(a.exit||''));
@@ -6071,7 +5105,6 @@ function renderAnalisisStocks(){
         '<td style="text-align:left;color:var(--muted)">'+(AN_EXIT_LABELS[o.exitReason]||'—')+'</td></tr>';}).join('')+'</table></div>';
   }
   try{renderCuadrePos(open);}catch(e){console.warn('cuadrepos',e);}
-  // ── Posiciones abiertas (read-only table) ──
   const obox=document.getElementById('an-open');
   if(obox){
     const oo=open.slice().sort((a,b)=>(b.value||0)-(a.value||0));
@@ -6088,7 +5121,6 @@ function renderAnalisisStocks(){
         '<td style="text-align:right" class="'+_cls(ret||0)+'">'+(ret!=null?_pctS(ret):'—')+'</td></tr>';}).join('')+'</table></div>';
   }
 }
-
 let _anChart=null;
 const STOCK_DAILY_RECON=[];
 let _anEvolChart=null;
@@ -6097,41 +5129,21 @@ function setEvolMode(m){_evolMode=m;
   document.querySelectorAll('.evol-mode-btn').forEach(b=>b.classList.toggle('active',b.dataset.mode===m));
   renderAnalisisEvolution();
 }
-// v127 · CORREGIDO. Esta serie metía el efectivo parado en el bróker dentro
-// del valor de la cartera de acciones. Consecuencia: cada transferencia que
-// hacías del banco al bróker subía el "valor" sin que hubiese comprado nada,
-// y como los flujos que se descontaban eran solo compras y ventas, ese dinero
-// aparecía como RENTABILIDAD. Transferir no es ganar.
-//
-// El resto de la app ya lo tenía claro: getAcc() dice literalmente que la
-// liquidez del bróker es cash y la deja fuera de las acciones. Esta serie era
-// la única que no seguía ese criterio, y de ella cuelgan la gráfica de
-// rentabilidad de la cartera y la tabla de rentabilidad por bloque.
-// v128 · Esta serie solo miraba balanceLog, y tus saldos de acciones empiezan
-// el 19/07/2026. Por eso "1 mes", "1 año" y "este año" daban exactamente lo
-// mismo: los tres periodos arrancaban el mismo día, el primero que había.
-// Pero la reconstrucción diaria (STK_DAILY) cubre desde junio de 2025 —309
-// días— y la cascada patrimonial ya la usaba. Dos fuentes para la misma
-// pregunta y cada pantalla cogiendo una. Ahora se fusionan aquí, una sola vez:
-// manda tu saldo registrado y la reconstrucción rellena lo que falta.
 function stockPortfolioSeries(){
   const m=new Map();
   ((typeof STK_DAILY==='function')?STK_DAILY():[]).forEach(r=>{
     if(r&&r[0])m.set(String(r[0]),{v:Math.round((Number(r[1])||0)*100)/100,src:'recon'});
   });
   const dates=[...new Set(balanceLog.filter(b=>b.refType==='stock'&&b.date).map(b=>b.date))].sort();
+  const VS=cfg.stocks.map(s=>getBalanceEntries('stock',s.id)).filter(L=>L.length);
   dates.forEach(d=>{
     let total=0;
-    cfg.stocks.forEach(s=>{
-      const es=balanceLog.filter(b=>b.refType==='stock'&&b.refId===s.id&&b.date<=d).sort((a,b)=>a.date.localeCompare(b.date));
-      if(es.length) total+=es[es.length-1].amount||0;
-    });
-    m.set(d,{v:Math.round(total*100)/100,src:'saldo'});   // el tuyo pisa a la reconstrucción
+    VS.forEach(L=>{ total+=stockPartesDe(L.filter(b=>(b.date||'')<=d)).total||0; });
+    m.set(d,{v:Math.round(total*100)/100,src:'saldo'});
   });
   return [...m.entries()].map(([date,o])=>({date,value:o.v,src:o.src}))
     .sort((a,b)=>a.date.localeCompare(b.date));
 }
-// ── Selectores de rango de fecha reutilizables (mes+año) ────────────
 const RANGE_MESES=['Ene','Feb','Mar','Abr','May','Jun','Jul','Ago','Sep','Oct','Nov','Dic'];
 function initRangeSelects(prefix,minYear){
   ['from','to'].forEach(w=>{
@@ -6152,26 +5164,7 @@ function inRange(dateStr,b){ if(b.from&&dateStr<b.from)return false; if(b.to&&da
 function clearRange(prefix){
   ['from-m','from-y','to-m','to-y'].forEach(s=>{const el=document.getElementById(prefix+'-'+s);if(el)el.value='';});
 }
-// v115 · Antes esto era la serie congelada de ProRealTime, prolongada a saltos
-// con las valoraciones de DEGIRO. Ahora, si hay precios importados, la serie se
-// reconstruye día a día con tus propias operaciones.
-//
-// v118 · Y la RENTABILIDAD estaba mal de raíz. Se calculaba dividiendo el valor
-// de hoy entre el del primer día: eso daba +756%, que no es ninguna
-// rentabilidad — es cuánto dinero has ido metiendo. Empezaste con X€ en una
-// sola acción y hoy tienes X€ repartidos en nueve, pero es que has ido
-// aportando capital. Medirlo así es como decir que tu cuenta corriente "rinde"
-// un 700% porque ingresas la nómina.
-//
-// Lo correcto con aportaciones y retiradas es la rentabilidad ENCADENADA (TWR):
-// cada día se mide cuánto se movió la cartera descontando el dinero que entró o
-// salió ese día, y se van encadenando esos rendimientos diarios. Así el capital
-// que metes no cuenta como ganancia. Tu TWR real es +14,2%, no +756%.
 let _evolFuente='', _evolRotas=0;
-
-// Dinero neto que entra (compras) o sale (ventas) de la cartera cada día,
-// comisiones incluidas: es lo que hay que descontar para no contarlo como
-// rentabilidad.
 function stkFlujoDia(){
   const f={};
   transactions.filter(t=>(t.type==='buy'||t.type==='sell')&&t.date).forEach(t=>{
@@ -6180,21 +5173,9 @@ function stkFlujoDia(){
   });
   return f;
 }
-// Encadena los rendimientos diarios sobre UNA SOLA fuente de valoración.
-//
-// Mezclar fuentes para medir rentabilidad no funciona: entre un día valorado
-// por la reconstrucción y el siguiente valorado por DEGIRO hay una diferencia
-// de método, no de mercado, y encadenarla mete un sesgo. Saltarse ese día
-// tampoco basta, porque el siguiente se encadena igualmente contra el valor
-// ajeno. Así que la cadena se calcula sobre la serie reconstruida —que usa el
-// mismo método todos los días— y se proyecta sobre el resto de puntos.
 function stkEncadenaSerie(puntos){
   const F=stkFlujoDia();
   const fechas=Object.keys(F).sort();
-  // Entre dos puntos de la cadena puede haber días que la serie no cubre —
-  // justo los días en que compras una acción nueva, que todavía no tiene
-  // precio. Si solo se descuenta el flujo del día exacto, esas compras se
-  // cuelan como rentabilidad: aquí eran ocho puntos de más.
   const flujoEntre=(desde,hasta)=>{
     let t=0;
     for(const f of fechas){ if(f>desde&&f<=hasta)t+=F[f]; else if(f>hasta)break; }
@@ -6219,8 +5200,6 @@ function stkEncadena(todos){
   const serieBase=usaCalc?base:todos;
   _evolRotas=usaCalc?(todos.length-base.length):0;
   const R=stkEncadenaSerie(serieBase);
-  // proyectar sobre todos los puntos: cada día hereda la última rentabilidad
-  // calculada hasta esa fecha
   let i=0, ult=0;
   todos.forEach(p=>{
     while(i<R.length&&R[i].date<=p.date){ult=R[i].rent;i++;}
@@ -6238,8 +5217,7 @@ function evolSeries(){
   const fechasBal=[...new Set(balanceLog.filter(b=>b.refType==='stock'&&b.date).map(b=>b.date))].sort();
   fechasBal.forEach(d=>{
     let total=0;
-    cfg.stocks.forEach(s=>{const es=balanceLog.filter(b=>b.refType==='stock'&&b.refId===s.id&&b.date<=d)
-      .sort((a,b)=>a.date.localeCompare(b.date));if(es.length)total+=es[es.length-1].amount||0;});
+    cfg.stocks.forEach(s=>{ total+=stkValorEl(s.id,d); });
     if(total>0)m.set(d,{date:d,eur:Math.round(total),src:'degiro'});
   });
   const out=[...m.values()].sort((a,b)=>a.date.localeCompare(b.date));
@@ -6290,16 +5268,6 @@ function renderAnalisisEvolution(){
     }
   });
 }
-
-// ════════════════════════════════════════════════════════════════════
-// v119 · CUADRE DE POSICIONES CONTRA DEGIRO
-// ════════════════════════════════════════════════════════════════════
-// «En esta acción me pone que pierdo X € cuando en realidad pierdo
-// X». Los dos números pueden ser correctos y venir de datos distintos:
-// el resultado de una posición son sólo tres cifras —títulos, lo que te costó y
-// lo que vale hoy— y basta con que una baile. En vez de discutir el total, aquí
-// se enseñan las tres y se deja que escribas la de DEGIRO: la app despeja cuál
-// de las tres tendría que ser para que salga tu número.
 let _cpOpen=false, _cpMio={};
 function toggleCuadrePos(){_cpOpen=!_cpOpen;renderCuadrePos();}
 let _cpUltimas=[];
@@ -6309,12 +5277,6 @@ function cuadrePosMio(el){
   renderCuadrePos();
 }
 function renderCuadrePos(open){
-  // v135 · Esta ficha se pintaba con la última lista que alguien le hubiera
-  // pasado. Si cambiabas las valoraciones y no se repintaba entera la pestaña
-  // de Análisis, se quedaba con los números viejos mientras las tablas de al
-  // lado ya tenían los nuevos: dos cifras distintas para lo mismo, en la misma
-  // pantalla. Ahora, si no le dan datos frescos, se los busca ella. La fuente
-  // sigue siendo una sola, buildTradeOps(), la misma que usa todo lo demás.
   if(open==null){ try{ open=buildTradeOps().open; }catch(e){ open=_cpUltimas; } }
   _cpUltimas=open||[];
   const box=document.getElementById('an-cuadrepos'); if(!box)return;
@@ -6329,8 +5291,6 @@ function renderCuadrePos(open){
   let h='<div style="font-size:11.5px;color:var(--muted);margin-bottom:.55rem">'+
     'El resultado de una posición son tres cifras: <strong>títulos × lo que te costó</strong> contra <strong>lo que vale hoy</strong>. '+
     'Si tu bróker te da otro número, una de las tres no coincide. Escribe el resultado que ves en DEGIRO y te digo cuál.</div>';
-  // La fecha de las valoraciones, a la vista: si no es la de hoy, lo que ves
-  // aquí no es lo que ves en el bróker y no hay ningún misterio que resolver.
   (function(){
     const F=O.map(o=>o.valDate).filter(Boolean).sort();
     if(!F.length)return;
@@ -6392,12 +5352,6 @@ function renderCuadrePos(open){
   box.innerHTML=h;
   markScrollables(box);
 }
-
-// v148 · Dos lecturas del mismo gráfico. En euros ves dónde has ganado dinero
-// de verdad; en porcentaje ves lo bien o mal que ha ido cada operación con
-// independencia de cuánto metiste. Son preguntas distintas y las dos importan:
-// 2.000€ ganados sobre 40.000 es un 5%, y 800€ sobre 1.000 es un 80%. La barra
-// más larga en euros suele ser la peor operación en porcentaje.
 let _anChartMode=(function(){try{return ALM.getItem('dlv_anchart_mode')||'eur';}catch(e){return 'eur';}})();
 let _anLastOps=null;
 function setAnChartMode(m){
@@ -6407,25 +5361,6 @@ function setAnChartMode(m){
   if(_anLastOps){renderAnalisisChart(_anLastOps.closed,_anLastOps.open);
     try{renderRecorridoChart(_anLastOps.closed,_anLastOps.open);}catch(e){console.warn('recorrido',e);}}
 }
-// ════════════════════════════════════════════════════════════════════
-// v149 · HASTA DÓNDE LLEGÓ CADA OPERACIÓN
-// ════════════════════════════════════════════════════════════════════
-// El resultado final de una operación esconde por dónde ha pasado. Una que
-// acaba en +2% pero llegó a estar en −35% no es la misma operación que una que
-// nunca bajó del 0, aunque en el gráfico de resultado se vean iguales. Esto
-// reconstruye, con las valoraciones que tienes guardadas, cuánto llegó a ganar
-// y cuánto llegó a perder cada posición mientras la tuviste.
-//
-// La reconstrucción solo ve lo que hay: si solo tienes valoraciones desde que
-// empezaste a importar carteras, el recorrido anterior no existe y la barra
-// sale corta. Por eso cada barra dice de cuántas valoraciones sale.
-// v151 · Las operaciones cerradas no salían aquí. Casi todas las tuyas se
-// vendieron antes de que empezaras a importar carteras, así que no tienen ni
-// una valoración intermedia guardada y el recorrido salía vacío. Pero dos
-// puntos sí se conocen siempre sin mirar ninguna valoración: el día que
-// compraste estabas en 0% y el día que vendiste acabaste donde acabaste. Con
-// eso la barra ya existe, y se dice claramente que de esa operación no hay
-// recorrido intermedio registrado: es lo que se sabe, ni más ni menos.
 function recorridoOperacion(o){
   const id=o.id||((cfg.stocks.find(s=>s.name===o.name)||{}).id);
   if(!id)return null;
@@ -6442,7 +5377,6 @@ function recorridoOperacion(o){
   const tx=transactions.filter(t=>t.stockId===id&&(t.type==='buy'||t.type==='sell'));
   let maxP=null,minP=null,maxE=null,minE=null;
   fechas.forEach(d=>{
-    // lo invertido vivo a esa fecha: compras menos el coste de lo ya vendido
     let inv=0;
     tx.forEach(t=>{ if((t.date||'')>d)return;
       if(t.type==='buy')inv+=(t.total||0)+(t.costs||0);
@@ -6454,30 +5388,16 @@ function recorridoOperacion(o){
     if(maxP==null||pct>maxP){maxP=pct;maxE=eur;}
     if(minP==null||pct<minP){minP=pct;minE=eur;}
   });
-  // el punto de partida (0%) y el de llegada siempre cuentan
   if(finPct!=null){
     if(maxP==null||finPct>maxP){maxP=finPct;maxE=o.pnl||0;}
     if(minP==null||finPct<minP){minP=finPct;minE=o.pnl||0;}
   }
   if(maxP==null)return null;
-  if(maxP<0){maxP=0;maxE=0;}     // el día de la compra estabas en cero
+  if(maxP<0){maxP=0;maxE=0;}
   if(minP>0){minP=0;minE=0;}
   return {maxPct:maxP,minPct:minP,maxEur:maxE,minEur:minE,n:fechas.length,
           desde:fechas[0],hasta:fechas[fechas.length-1]};
 }
-// ════════════════════════════════════════════════════════════════════
-// v151 · CADA COMPRA POR SEPARADO
-// ════════════════════════════════════════════════════════════════════
-// Una acción con varias compras no es una operación: son varias. Evonik es el
-// ejemplo — una compra que cerró perdiendo y otra que cerró ganando, y el
-// conjunto aparentando un empate que no cuenta nada de lo que pasó. Aquí cada
-// compra es una fila con su resultado, y las ventas se reparten por FIFO, que
-// además es el orden que exige Hacienda.
-//
-// Y la pregunta que hay detrás de promediar a la baja tiene respuesta exacta
-// sin necesidad de valoraciones guardadas: el precio al que compraste ESE día
-// es el precio de mercado de ese día. Comparado con el coste medio de lo que ya
-// tenías, sale cuánto perdía la posición justo cuando decidiste ampliarla.
 function lotesFIFO(stockId){
   const txs=transactions.filter(t=>t.stockId===stockId&&(t.type==='buy'||t.type==='sell'))
     .slice().sort((a,b)=>{
@@ -6491,19 +5411,17 @@ function lotesFIFO(stockId){
     if(t.type==='buy'){
       const sh=t.shares||0; if(sh<=0)return;
       const cps=((t.total||0)+(t.costs||0))/sh;
-      // cómo estaba la posición JUSTO ANTES de esta compra
       const shAntes=vivos.reduce((s,l)=>s+l.shares,0);
       const cAntes=vivos.reduce((s,l)=>s+l.shares*l.cps,0);
       const medioAntes=shAntes>0?cAntes/shAntes:null;
       const L={date:t.date,shares:sh,shOrig:sh,cps,coste:sh*cps,vendidas:[],
                shAntes,costeAntes:cAntes,medioAntes,
-               // el precio de esta compra contra tu coste medio de entonces
                difMedio:medioAntes?((t.price||cps)/medioAntes-1)*100:null,
                n:lotes.length+1};
       lotes.push(L); vivos.push(L);
     } else {
       let q=t.shares||0;
-      const pps=q>0?(((t.total||0)-(t.costs||0))/q):0;   // neto por título
+      const pps=q>0?(((t.total||0)-(t.costs||0))/q):0;
       while(q>1e-9&&vivos.length){
         const l=vivos[0], take=Math.min(q,l.shares);
         l.vendidas.push({date:t.date,shares:take,pps,
@@ -6528,13 +5446,6 @@ function lotesFIFO(stockId){
   });
   return lotes;
 }
-// v152 · El recorrido por COMPRA. Hasta ahora el máximo y el mínimo eran de la
-// posición entera, que con varias compras no dice nada: la de julio pudo estar
-// un 20% abajo mientras la de noviembre nunca vio el rojo, y las dos salían con
-// el mismo recorrido. La valoración guardada es del total de la posición, así
-// que se convierte a precio por título —valor entre títulos vivos ese día— y
-// ese precio se compara con el coste de CADA lote. El mismo dato, leído por
-// compra en vez de en bloque.
 function recorridoLotes(stockId){
   const L=lotesFIFO(stockId);
   if(!L.length)return L;
@@ -6550,9 +5461,8 @@ function recorridoLotes(stockId){
   L.forEach(x=>{
     const fin=x.vendidas.length&&x.abiertas<=1e-9
       ? x.vendidas[x.vendidas.length-1].date : hoy;
-    // títulos del lote vivos en cada fecha, para poder dar el euro exacto
     const vivasLote=d=>x.shOrig-x.vendidas.reduce((s,v)=>s+((v.date||'')<=d?v.shares:0),0);
-    let maxP=0,minP=0,maxE=0,minE=0,nv=0;     // el día de la compra estabas en cero
+    let maxP=0,minP=0,maxE=0,minE=0,nv=0;
     serie.forEach(p=>{
       if(p.date<x.date||p.date>fin)return;
       const sh=vivasLote(p.date); if(sh<=1e-9)return;
@@ -6561,7 +5471,6 @@ function recorridoLotes(stockId){
       if(pct>maxP){maxP=pct;maxE=eur;}
       if(pct<minP){minP=pct;minE=eur;}
     });
-    // y el resultado final también es un punto del recorrido
     if(x.pct!=null){
       if(x.pct>maxP){maxP=x.pct;maxE=x.total;}
       if(x.pct<minP){minP=x.pct;minE=x.total;}
@@ -6647,7 +5556,6 @@ function setRecModo(m){
   document.querySelectorAll('.an-rec-btn').forEach(b=>b.classList.toggle('active',b.dataset.rec===m));
   if(_anLastOps)renderRecorridoChart(_anLastOps.closed,_anLastOps.open);
 }
-// Cada compra como una barra: mismo gráfico, lupa más fina.
 function opsPorCompra(){
   const out=[];
   (cfg.stocks||[]).forEach(s=>{
@@ -6682,11 +5590,9 @@ function renderRecorridoChart(closed,open){
   const fin=x=>pct?((x.o.pnl||0)/x.o.invested*100):(x.o.pnl||0);
   ops.sort((a,b)=>fin(a)-fin(b));
   const labels=ops.map(x=>x.o.name+((x.cerrada||x.sinSufijo)?'':' (abierta)'));
-  // el recorrido real, de su peor momento a su mejor momento. Si una posición
-  // nunca estuvo en verde, la barra no toca el cero y eso también se ve.
   const rango=ops.map(x=>{
     let a=val(x,'min'), b=val(x,'max');
-    if(Math.abs(b-a)<1e-9){a=Math.min(a,0);b=Math.max(b,0);}   // una sola valoración: que se vea algo
+    if(Math.abs(b-a)<1e-9){a=Math.min(a,0);b=Math.max(b,0);}
     return [a,b];
   });
   const colores=ops.map(x=>x.cerrada?'rgba(90,106,128,.22)':'rgba(90,106,128,.13)');
@@ -6709,7 +5615,6 @@ function renderRecorridoChart(closed,open){
           const x=ops[c.dataIndex]; if(!x)return '';
           const e=n=>(n>=0?'+':'')+fmt2(n)+'€';
           const q=n=>(n>=0?'+':'')+n.toFixed(1)+'%';
-          // si nunca estuvo en verde, decir "llegó a ganar −0,1%" sería absurdo
           const alto=x.r.maxPct>=0?('llegó a ganar '+q(x.r.maxPct)):('lo mejor que estuvo: '+q(x.r.maxPct));
           const bajo=x.r.minPct<=0?('llegó a perder '+q(x.r.minPct)):('lo peor que estuvo: '+q(x.r.minPct));
           if(x.r.soloExtremos)return [(x.cerrada?'cerró en ':'ahora en ')+q((x.o.pnl||0)/x.o.invested*100)+' ('+e(x.o.pnl||0)+')',
@@ -6747,9 +5652,6 @@ function renderAnalisisChart(closed,open){
   _anLastOps={closed,open};
   document.querySelectorAll('.an-chart-btn').forEach(b=>b.classList.toggle('active',b.dataset.mode===_anChartMode));
   const pct=_anChartMode==='pct';
-  // En porcentaje, una operación sin coste registrado no se puede dividir: se
-  // queda fuera del gráfico en vez de pintarse como un cero que no significa
-  // nada, y se dice cuántas son debajo.
   const usable=o=>!pct||(o.invested>0&&o.pnl!=null);
   const valor=o=>pct?((o.pnl||0)/o.invested*100):(o.pnl||0);
   const cc=closed.filter(usable).slice().sort((a,b)=>valor(a)-valor(b));
@@ -6769,11 +5671,6 @@ function renderAnalisisChart(closed,open){
     : (v>=0?'rgba(26,122,58,.4)':'rgba(176,48,32,.4)'));
   if(_anChart)_anChart.destroy();
   const dark=document.body.classList.contains('dark');
-  // v119 · Aquí estaba el lío de los nombres. Con 22 operaciones y una altura
-  // fija, Chart.js se saltaba una etiqueta de cada dos (autoSkip por defecto) y
-  // pintaba 22 barras con 11 nombres: cada nombre acababa al lado de la barra
-  // equivocada. Ahora se fuerza a pintarlas TODAS y la altura crece con el
-  // número de operaciones.
   const wrap=cv.parentElement;
   if(wrap)wrap.style.height=Math.max(280,labels.length*26+70)+'px';
   _anChart=new Chart(cv,{
@@ -6782,7 +5679,6 @@ function renderAnalisisChart(closed,open){
     options:{indexAxis:'y',responsive:true,maintainAspectRatio:false,
       plugins:{legend:{display:false},tooltip:{callbacks:{
         title:i=>i[0].label,
-        // el tooltip enseña SIEMPRE las dos caras, estés en el modo que estés
         label:c=>{
           const i=c.dataIndex, e=eur[i], v=inv[i];
           const pe=(e>=0?'+':'')+fmt2(e)+'€';
@@ -6799,28 +5695,8 @@ function renderAnalisisChart(closed,open){
     }
   });
 }
-
-
-
-// ════════════════════════════════════════════════════════════════════
-// v114 · COMPARATIVA DE PUESTOS RECONSTRUIDA DESDE LA NÓMINA
-// ════════════════════════════════════════════════════════════════════
-// La tabla anterior traía ocho cifras sueltas de origen desconocido y las
-// llamaba "salario neto". No lo eran: son BRUTOS anuales de una tabla de 2025.
-// Peor: comparar brutos no te sirve, porque tu discapacidad y tu IPT cambian
-// tu IRPF respecto al de un compañero con la misma nómina.
-//
-// Ahora todo se calcula desde los componentes oficiales, y tu puesto cuadra al
-// céntimo con tu nómina de julio de 2026:
-//   sueldo base + trienios + destino + específico
-//   + productividad = devengos. Exacto.
-//
-// Retribuciones 2026 — RD-ley 14/2025, tablas de la Secretaría de Estado de
-// Presupuestos. Importes MENSUALES en euros. v173 · Son las de arranque: al
-// abrir, ponTablas() pone las del año en curso (RET_VERS, más abajo).
 const RET_SB={A1:1387.24,A2:1199.52,B:1048.55,C1:900.63,C2:749.58,E:686.07};
 const RET_TRI={A1:53.39,A2:43.54,B:38.20,C1:32.96,C2:22.44,E:16.90};
-// v173 · sueldo y trienio dentro de cada paga extra: son otros importes
 const RET_SBX={A1:856.05,A2:874.83,B:906.26,C1:778.42,C2:742.75,E:686.07};
 const RET_TRIX={A1:32.96,A2:31.74,B:33.03,C1:28.45,C2:22.20,E:16.90};
 const RET_CD={1:114.81,2:135.84,3:156.91,4:177.92,5:198.97,6:213.02,7:227.07,8:241.09,9:255.17,
@@ -6828,17 +5704,11 @@ const RET_CD={1:114.81,2:135.84,3:156.91,4:177.92,5:198.97,6:213.02,7:227.07,8:2
   19:521.94,20:550.01,21:592.11,22:637.73,23:683.48,24:729.14,25:774.86,26:873.38,27:995.47,
   28:1041.22,29:1086.89,30:1211.77};
 const RET_GRUPOS=['A1','A2','B','C1','C2','E'];
-
 function puestosCfg(){
   const c=cfg.puestosCfg=cfg.puestosCfg||{};
-  // v169 · Sin cifras tuyas por defecto: están en tus datos.
-  // Trienios: lo que cobras al mes por todos ellos (cada uno conserva el valor
-  // del grupo en que se ganó).
   if(c.trienios==null)c.trienios=0;
   if(c.prodMes==null)c.prodMes=0;
-  if(c.prodExtraAnio==null)c.prodExtraAnio=0;   // la variable de diciembre
-  // Qué parte del específico entra en cada paga extra: (paga extra − sueldo −
-  // trienios − destino) / específico, con los importes de la nómina de junio.
+  if(c.prodExtraAnio==null)c.prodExtraAnio=0;
   if(c.factorCE==null)c.factorCE=0.6774;
   if(c.conIpt==null)c.conIpt=Number((cfg.pension||{}).iptMes)>0;
   if(c.conDisc==null)c.conDisc=Number((cfg.pension||{}).discapacidad)>0;
@@ -6869,17 +5739,9 @@ function setPuestoActual(id){
   const c=puestosCfg();
   if(!c.lista.some(p=>p.id===id))return;
   c.lista.forEach(p=>{p.propio=(p.id===id);});
-  delete cfg.puestoActual;          // el dato de la v103, que ya no se usa
+  delete cfg.puestoActual;
   save(); renderPuestos();
 }
-
-// ─── Bruto anual de un puesto ───────────────────────────────────────
-// 12 mensualidades completas + 2 pagas extra + la productividad.
-// v173 · Cada paga extra lleva el sueldo y los trienios de su propia tabla (los
-// del mes son mayores), el destino y el específico enteros. Antes se sacaba del
-// sueldo del mes y dos tercios del específico: salía bien para tu puesto y mal
-// para los demás. La productividad es la de la previsión:
-// la fija y los dos pagos semestrales al mínimo, sin remanente.
 function puestoBruto(p){
   const c=puestosCfg();
   const sb=RET_SB[p.grupo]||0, cd=RET_CD[p.nivel]||0, ce=Number(p.ce)||0, tri=Number(c.trienios)||0;
@@ -6892,18 +5754,10 @@ function puestoBruto(p){
     anual:mes*12+extra*2+prodAnio,
     mesMedio:(mes*12+extra*2+prodAnio)/12};
 }
-// Cotización del funcionario: derechos pasivos 3,86% + MUFACE 1,69% sobre el
-// haber regulador de cotización de su subgrupo, en 14 pagas. No depende del
-// sueldo real: por eso subir de nivel no te cuesta más cotización.
 function puestoCotiza(grupo){
   const base=CP_COTIZ[grupo]||0;
   return {dp:base*0.0386,muface:base*0.0169,total:base*0.0555,base};
 }
-// ─── Neto de un puesto ──────────────────────────────────────────────
-// Aquí está el motivo de todo esto: tu IPT es renta gravable y empuja tu sueldo
-// a tramos más altos, mientras que tu discapacidad te da 3.500€ de gastos
-// deducibles (art. 19.2.f, solo para TRABAJADORES ACTIVOS) y 3.000€ más de
-// mínimo exento. Comparar brutos con un compañero sin discapacidad no dice nada.
 function puestoNeto(p,opt){
   opt=opt||{};
   const c=puestosCfg(), pc=pensionCfg();
@@ -6913,7 +5767,6 @@ function puestoNeto(p,opt){
   const disc=opt.disc!=null?opt.disc:(c.conDisc?(pc.discapacidad||0):0);
   const iptAnual=conIpt?((Number(pc.iptMes)||0)*(Number(pc.iptPagas)||14)):0;
   const edad=pc.nacimientoFecha?Math.floor(jubMeses(pc.nacimientoFecha,todayISO())/12):48;
-  // gastos por discapacidad de trabajador activo — art. 19.2.f LIRPF
   const gastosDisc=(disc>=65||pc.asistencia)?7750:(disc>=33?3500:0);
   const F=irpfCalc(B.anual+iptAnual,edad,
     {ccaa:pc.ccaa,discapacidad:disc,asistencia:pc.asistencia,
@@ -6924,27 +5777,6 @@ function puestoNeto(p,opt){
     neto,netoMes:neto/12,brutoMes:brutoTotal/12,
     tipo:brutoTotal>0?F.cuota/brutoTotal:0};
 }
-
-// ════════════════════════════════════════════════════════════════════
-// v153 · EL BRUTO DEL PUESTO NO ES EL BRUTO DE TU RENTA
-// ════════════════════════════════════════════════════════════════════
-// La tabla de puestos calcula lo que da un puesto en régimen normal: doce
-// mensualidades iguales, dos extras y la productividad. Nunca va a cuadrar con
-// la renta, y no porque esté mal: es que mide otra cosa. Un año real lleva
-// atrasos, regularizaciones, un cambio de grupo a mitad de año, una sentencia.
-// Tu 2025 es justo eso — empezaste el año como C2 y cobraste los atrasos del
-// C1 después.
-//
-// Como las nóminas están guardadas una a una, el bruto real de cada año se
-// puede sumar de verdad, y con el IPT al lado sale exactamente la casilla de
-// la renta. Eso es lo que hace esta tarjeta: no estima nada.
-// v158 · Las nóminas viven en dos sitios: el histórico de «personal» y el
-// desglose que cuelga de cada ingreso. El lector de PDF escribía solo en el
-// segundo, así que volver a subir una nómina no cambiaba nada de lo que se
-// calcula aquí. Se leen los dos y se quedan sin repetir, prefiriendo el
-// desglose más detallado —que es justamente el releído con el lector nuevo.
-// Entre dos lecturas de la misma nómina gana la que separa los conceptos de
-// productividad, no la que tenga más líneas: es la distinción que hace falta.
 function _ndScore(nd){
   const D=(nd&&nd.devengos)||[];
   const fino=D.some(d=>/productividad\s*(por\s*objetivos|remanente)/i.test(String(d.name||'')));
@@ -6963,9 +5795,6 @@ function NOMINAS_TODAS(){
     const o={ym:ym.slice(0,7),nd,amt}; idx.set(k,o); out.push(o);
   };
   NOM_HIST().forEach(x=>add(String(x.ym||x.date||''),x.nd,x.amt));
-  // v162 · Un cobro del banco que en el histórico ya está partido en dos
-  // (la nómina y la sentencia, con splitFrom) no es otra nómina: se sumaba
-  // además de sus dos partes y junio de 2026 contaba dos veces en el bruto.
   const partidos=NOM_HIST().filter(z=>z&&z.splitFrom);
   (typeof incomeLog!=='undefined'?incomeLog:[]).forEach(e=>{
     if(e.cat!=='nomina')return;
@@ -6996,10 +5825,6 @@ function brutoRealAnios(){
   return Object.values(por).sort((a,b)=>b.anio.localeCompare(a.anio))
     .map(P=>({...P,total:P.sueldo+P.ipt}));
 }
-// v155 · Aquí me equivoqué y él lo vio: el remanente no es UN pago al año.
-// En 2025 hubo cuatro —abril, septiembre, octubre y diciembre— y yo estaba
-// cogiendo solo el último. Hay que sumar todos los pagos de productividad del
-// ejercicio, sin contar el «a cuenta» mensual, que es otra cosa y ya va aparte.
 const MESES_C=['ene','feb','mar','abr','may','jun','jul','ago','sep','oct','nov','dic'];
 function fmtMes(ym){
   const m=String(ym||'').match(/^(\d{4})-(\d{2})/);
@@ -7012,7 +5837,7 @@ function prodPagosPorAnio(){
     (x.nd&&x.nd.devengos||[]).forEach(d=>{
       const nom=String(d.name||'').trim();
       if(!/productividad/i.test(nom))return;
-      if(/a\s*cuenta|objetivos\s*a\s*cuenta/i.test(nom))return;   // el mensual no cuenta aquí
+      if(/a\s*cuenta|objetivos\s*a\s*cuenta/i.test(nom))return;
       const P=por[y]||(por[y]={anio:y,total:0,pagos:[]});
       const imp=Number(d.amount)||0;
       P.total+=imp; P.pagos.push({ym:x.ym,importe:imp,nombre:nom});
@@ -7020,18 +5845,8 @@ function prodPagosPorAnio(){
   });
   return Object.values(por).sort((a,b)=>b.anio.localeCompare(a.anio));
 }
-// v156 · No todos los pagos de productividad son iguales y meterlos en el mismo
-// saco tapaba justo lo que interesa ver. Son tres cosas distintas:
-//   · la fija mensual, que se cobra todos los meses a cuenta
-//   · los pagos grandes por objetivos, dos al año, que oscilan algo
-//   · el remanente, que es un reparto de lo que sobra y puede ser cero
-// La nómina los llama a todos «Productividad», así que la máquina no puede
-// distinguirlos sola. Propone los dos mayores del año como objetivos y el resto
-// como remanente, y cada pago se puede cambiar de saco con un toque.
 function prodKey(x,i){ return String(x.ym||'')+'#'+i; }
 function prodTipos(){ const c=puestosCfg(); return c.prodTipos||{}; }
-// v157 · Si la nómina lo dice, se cree a la nómina. Los botones quedan solo
-// para los apuntes antiguos, leídos cuando el lector todavía los mezclaba.
 function prodTipoPorNombre(nom){
   const s=String(nom||'').toLowerCase();
   if(/remanente/.test(s))return 'rem';
@@ -7043,10 +5858,8 @@ function prodClasifAnio(P){
   const T=prodTipos();
   const orden=P.pagos.map((x,i)=>({...x,k:prodKey(x,i),idx:i}))
     .sort((a,b)=>b.importe-a.importe);
-  // v173 · y que se parezcan a los demás: a principio de año, un pago pequeño y
-  // sin nombre no es el del semestre aunque sea el mayor que ha llegado
   const tope=prodPagosPorAnio().reduce((s,A)=>A.pagos.reduce((t,x)=>Math.max(t,x.importe),s),0);
-  const grandes=new Set(orden.slice(0,2).filter(x=>x.importe>=tope*0.5).map(x=>x.k));   // los dos mayores, si no hay nada mejor
+  const grandes=new Set(orden.slice(0,2).filter(x=>x.importe>=tope*0.5).map(x=>x.k));
   const pagos=P.pagos.map((x,i)=>{
     const k=prodKey(x,i);
     const deNom=prodTipoPorNombre(x.nombre);
@@ -7068,8 +5881,6 @@ function toggleProdTipo(k){
   const p=C.pagos.find(x=>x.k===k); if(!p)return;
   setProdTipo(k,p.tipo==='obj'?'rem':'obj');
 }
-// El año de referencia es el último COMPLETO: el que está en curso todavía
-// puede recibir más pagos y compararlo sería engañarse a la baja.
 function prodAnioRef(){
   const A=prodPagosPorAnio(); if(!A.length)return null;
   const meses={};
@@ -7118,23 +5929,12 @@ function renderBrutoReal(){
       '<span style="color:var(--muted);font-size:10.5px">La tabla de puestos sirve para comparar puestos entre sí. Para cuadrar con Hacienda, la cifra es la de arriba.</span>'+
     '</div>';
   }
-  // v173 · la tabla cuenta la productividad al mínimo, a propósito: ya no se avisa de que se cobró más
   box.innerHTML=h;
   markScrollables(box);
 }
-
-// ════════════════════════════════════════════════════════════════════
-// v154 · LA PARTE DEL SUELDO QUE NO ESTÁ ASEGURADA
-// ════════════════════════════════════════════════════════════════════
-// Todas las cifras de la tabla de arriba llevan dentro dos conceptos que no
-// son derecho consolidado: la productividad por objetivos que cobras a cuenta
-// cada mes y el remanente que se reparte una vez al año. La administración
-// puede dejar de pagarlos de un ejercicio para otro sin que cambie tu puesto
-// ni tu nivel. Conviene tener a la vista cuánto son y qué parte de la nómina
-// representan, porque es exactamente lo que desaparecería.
 function netoSinProd(p){
   const c=puestosCfg();
-  c._sinProd=true;   // v173
+  c._sinProd=true;
   let r=null;
   try{ r=perfilYo(p); } finally { delete c._sinProd; }
   return r;
@@ -7149,11 +5949,10 @@ function renderPuestosProd(){
   const remAnio=Number(c.prodExtraAnio)||0;
   const totAnio=objAnio+remAnio;
   const pct=v=>B.anual>0?(v/B.anual*100):0;
-  const pc2=v=>pct(v).toFixed(2).replace('.',',');   // coma, como el resto de la tabla
+  const pc2=v=>pct(v).toFixed(2).replace('.',',');
   const fila=(nom,anio,nota)=>'<tr><td style="text-align:left">'+nom+
     (nota?'<div style="font-size:9px;color:var(--faint)">'+nota+'</div>':'')+'</td>'+
     '<td>'+fmt2(anio)+'€</td><td>'+fmt2(anio/12)+'€</td><td>'+pc2(anio)+'%</td></tr>';
-  // v173 · la tabla lleva los dos pagos semestrales al mínimo y ningún remanente
   const C=prodClasifAnio(prodAnioRef());
   const objExtra=remAnio, remSolo=0;
   const Y=perfilYo(p), Ysin=netoSinProd(p);
@@ -7198,20 +5997,6 @@ function renderPuestosProd(){
     '</div>';
   markScrollables(box);
 }
-
-// ════════════════════════════════════════════════════════════════════
-// v159 · VIVIENDA Y VEHÍCULO
-// ════════════════════════════════════════════════════════════════════
-// Una casa y un coche no son patrimonio financiero: no se venden en un día, no
-// rentan como un fondo y un coche solo pierde valor. Por eso van aparte y no se
-// meten en ninguna rentabilidad ni en la evolución de la cartera; solo suman en
-// el «patrimonio total», que es lo que de verdad tienes.
-//
-// Y la calculadora de vivienda hace lo que haría un banco: mira tu ingreso
-// ESTABLE —sin productividad ni remanente, que es justo lo que no garantiza
-// nadie—, limita la cuota al esfuerzo que marques, el préstamo al 80% del
-// precio (70% si no vendes la actual) y el plazo a tu edad. Lo que falte lo pone
-// la entrada, y la entrada también tiene que cubrir impuestos y gastos.
 function bienesCfg(){
   const b=cfg.bienes=cfg.bienes||{};
   b.viv=b.viv||{valor:0,fecha:'',pct:100,pendiente:0,gastosVenta:3.5};
@@ -7222,8 +6007,6 @@ function bienesCfg(){
   if(c.esfuerzo==null)c.esfuerzo=35;
   if(c.plazoMax==null)c.plazoMax=30;
   if(c.edadFin==null)c.edadFin=75;
-  // v160 · Tu discapacidad es del 33% física: el ITP reducido valenciano exige
-  // un 65% si es física, así que esa opción no te sirve y no se ofrece.
   if(c.impuesto==null||c.impuesto==='itpdisc')c.impuesto='itp9';
   if(c.gastosCompra==null)c.gastosCompra=1.2;
   if(c.vender==null)c.vender=true;
@@ -7259,7 +6042,6 @@ function bienesNetos(){
   const veh=Math.max(0,Number(b.veh.valor)||0);
   return {viv,veh,total:viv+veh};
 }
-// cuota del sistema francés y su inversa
 function cuotaPrestamo(capital,tipoAnual,anios){
   const i=tipoAnual/100/12, n=anios*12;
   if(capital<=0||n<=0)return 0;
@@ -7270,16 +6052,11 @@ function capitalPorCuota(cuota,tipoAnual,anios){
   if(cuota<=0||n<=0)return 0;
   return i>0?cuota*(1-Math.pow(1+i,-n))/i:cuota*n;
 }
-// el impuesto de la compra en la Comunitat Valenciana, según el caso
 function impuestoCompra(tipo,precio){
-  // v169 · Ley 5/2026 de la Generalitat (DOGV 10/8/2026): desde el 11 de agosto
-  // de 2026 el AJD de la escritura de compra de la vivienda habitual es del 0,1 %
-  // (antes, 1,4 %). Esta cuenta es para la vivienda en la que vas a vivir.
   if(tipo==='nueva')return {pct:10.1,txt:'IVA 10% + AJD 0,1%'};
   if(tipo==='itpdisc'){const p=precio<=180000?3:4;return {pct:p,txt:'ITP reducido '+p+'%'};}
   return {pct:9,txt:'ITP 9%'};
 }
-// Lo que de verdad cobras cada mes y un banco daría por seguro
 function ingresoEstable(conProd){
   try{
     const c=puestosCfg(), p=(c.lista||[]).find(x=>x.propio)||(c.lista||[])[0];
@@ -7293,14 +6070,12 @@ function liquidezHoy(){
     return (lv&&lv.cash)||0;
   }catch(e){return 0;}
 }
-// Neto que dejaría vender la vivienda actual
 function netoVentaActual(){
   const b=bienesCfg(), v=b.viv;
   const bruto=(Number(v.valor)||0)*(Number(v.pct)||0)/100;
   const gastos=bruto*(Number(v.gastosVenta)||0)/100;
   return Math.max(0,bruto-gastos-(Number(v.pendiente)||0));
 }
-// El núcleo: precio máximo con unos ingresos, una entrada, un plazo y unas cuotas
 function capacidadCompra(o){
   const c=bienesCfg().calc;
   const ltv=c.vender?0.80:0.70;
@@ -7308,7 +6083,6 @@ function capacidadCompra(o){
   const anios=Math.max(1,Math.min(Number(c.plazoMax)||30,(Number(c.edadFin)||75)-(o.edadMayor||48)));
   const prestMax=capitalPorCuota(cuotaMax,Number(c.tipo)||0,anios);
   const entrada=o.entrada;
-  // el impuesto depende del precio (3% o 4%), así que se ajusta en dos vueltas
   let precio=0, imp=impuestoCompra(c.impuesto,0);
   for(let k=0;k<3;k++){
     const g=(imp.pct+(Number(c.gastosCompra)||0))/100;
@@ -7326,13 +6100,11 @@ function capacidadCompra(o){
   return {ingreso:o.ingreso,cuotaMax,anios,prestMax,entrada,ltv,precio,gastos,imp,prestamo,cuota,intereses,limita,
           edadFin:(o.edadMayor||48)+anios};
 }
-// Gastos de la vivienda: por defecto los tuyos reales de los últimos 12 meses
 function gastosViviendaReales(){
   const hoy=new Date(), fin=hoy.getFullYear()+'-'+String(hoy.getMonth()+1).padStart(2,'0');
   const ini=new Date(hoy.getFullYear()-1,hoy.getMonth(),1);
   const desde=ini.getFullYear()+'-'+String(ini.getMonth()+1).padStart(2,'0');
   const ce=(typeof compExpenseIds==='function')?compExpenseIds():new Set();
-  // las categorías propias se guardan como mapa {id:{label…}} o como lista, según versión
   const cc=cfg.customCats||{};
   const labelOf=id=>{
     const x=Array.isArray(cc)?cc.find(z=>z&&z.id===id):cc[id];
@@ -7362,9 +6134,6 @@ const GASTO_VIV=[
   ['luz','Luz',''],['agua','Agua',''],['gas','Gas',''],
   ['internet','Internet y teléfono',''],
 ];
-// v160 · Pagos que no son de todas las casas y que solo tú sabes si tendrás:
-// una cochera para un segundo coche o para el tuyo, un trastero, una
-// alarma… Se añaden a mano, en euros al mes, y entran en el total.
 function vivExtras(){ const g=bienesCfg().gastos; g.extra=g.extra||[]; return g.extra; }
 function vivExtraAdd(nombre){
   vivExtras().push({id:'vx_'+Date.now(),nombre:nombre||'',mes:0});
@@ -7393,7 +6162,6 @@ function renderVivienda(){
   const b=bienesCfg(), c=b.calc, pc=pensionCfg();
   const edadYo=_edad(pc.nacimientoFecha)||48;
   const eur=v=>fmt2(v)+'€';
-  // ── 1 · Tus bienes ──────────────────────────────────────────────
   const bn=bienesNetos();
   let patFin=0; try{const nd=new Date();patFin=patOf(buildLiveRecord(nd.getFullYear(),nd.getMonth()+1));}catch(e){fallo('nd',e)}
   const B1=document.getElementById('viv-bienes');
@@ -7427,7 +6195,6 @@ function renderVivienda(){
         '<div style="font-size:10.5px;color:var(--muted)">La vivienda y el coche no entran en ninguna rentabilidad ni en la evolución de la cartera: solo suman aquí y en la cabecera.</div>'+
       '</div>';
   }
-  // ── 2 · Qué vivienda te puedes permitir ─────────────────────────
   const ingYo=ingresoEstable(!!c.conProd);
   const cuotaCoche=cocheSimulado().cuota;
   const otras=(Number(c.otrasCuotas)||0);
@@ -7485,12 +6252,10 @@ function renderVivienda(){
           '<option value="nueva"'+(c.impuesto==='nueva'?' selected':'')+'>Nueva · IVA 10% + AJD 0,1%</option>'+
         '</select> · otros gastos '+inputNum('calc.gastosCompra',c.gastosCompra,40)+' %'+
         '<div style="font-size:10px;color:var(--faint);line-height:1.4">ITP general valenciano del 9% desde junio de 2026. '+
-        'El reducido por discapacidad pide un 65% física, así que con tu 33% no aplica. Los tipos cambian: compruébalo antes de firmar.</div>'+
+        'El reducido por discapacidad tiene sus propios requisitos de grado. Los tipos cambian: compruébalo antes de firmar.</div>'+
       '</div></details>';
-    // el plazo con la edad al terminar
     B2.innerHTML=B2.innerHTML.replace("acabarías con …","acabarías con "+solo.edadFin+" años"+(par?(' / '+par.edadFin):''));
   }
-  // ── 3 · Lo que cuesta mantenerla ────────────────────────────────
   const real=gastosViviendaReales();
   const B3=document.getElementById('viv-gastos');
   if(B3){
@@ -7502,7 +6267,6 @@ function renderVivienda(){
         (g.deTus&&g.v>0?'<div style="font-size:9px;color:var(--faint)">de tus gastos reales</div>':'')+'</td>'+
         '<td>'+inputNum('gastos.'+k,g.v,80)+'</td><td>'+eur(g.v/12)+'</td></tr>';
     });
-    // pagos añadidos a mano
     vivExtras().forEach(x=>{
       const anual=(Number(x.mes)||0)*12; tot+=anual;
       h3+='<tr><td style="text-align:left">'+
@@ -7538,7 +6302,6 @@ function renderVivienda(){
         'Toca cualquier cifra para cambiarla: en las filas de siempre se escribe el importe al año; en los pagos añadidos, al mes.'+
       '</div>';
   }
-  // ── 4 · Coche ────────────────────────────────────────────────────
   const B4=document.getElementById('viv-coche');
   if(B4){
     const k=b.coche, S=cocheSimulado();
@@ -7573,7 +6336,6 @@ function renderVivienda(){
       '</div>'):'<div style="font-size:10.5px;color:var(--muted);margin-top:.3rem">Pon un precio para ver qué supondría.</div>');
   }
 }
-// El coche simulado: lo que cuesta, lo que se financia y lo que vale con los años
 function cocheSimulado(){
   const b=bienesCfg(), k=b.coche;
   const precio=Number(k.precio)||0;
@@ -7587,31 +6349,21 @@ function cocheSimulado(){
   for(let i=0;i<5;i++){ v=v*(i===0?0.80:0.88); valores.push(v); }
   return {precio,entrega,contado,financiado,cuota,intereses,desembolso:contado,valores};
 }
-
 let _puestoMode='ipt', _puestoPer='mes', _puestosChart=null;
 function setPuestoPer(p){_puestoPer=p;document.querySelectorAll('.puesto-per-btn').forEach(b=>b.classList.toggle('active',b.dataset.per===p));renderPuestos();}
-
-// v116 · La comparación es entre PERSONAS, no entre puestos.
-//   · Compañero: soltero, sin hijos, sin discapacidad y sin IPT. Solo el sueldo.
-//   · Tú: el mismo sueldo + tu IPT, con los 3.500€ de gastos del art. 19.2.f y
-//     los 3.000€ de más de mínimo exento.
-// Los dos con su IRPF calculado aparte, para ver cuánto paga cada uno.
 function perfilCompanero(p){ return puestoNeto(p,{disc:0,conIpt:false}); }
 function perfilYo(p){ const pc=pensionCfg(); return puestoNeto(p,{disc:pc.discapacidad||0,conIpt:true}); }
-
 function renderPuestos(){
   try{renderPension();}catch(e){console.warn('pension',e);}
   const c=puestosCfg(), pc=pensionCfg();
   const anual=_puestoPer==='anio';
   const div=v=>anual?v:v/12;
   const eur=v=>fmt(Math.round(v))+'€';
-  const A=c.lista.map(perfilCompanero);   // el compañero
-  const Y=c.lista.map(perfilYo);          // tú
+  const A=c.lista.map(perfilCompanero);
+  const Y=c.lista.map(perfilYo);
   const cur=c.lista.findIndex(p=>p.propio);
   const curIdx=cur>=0?cur:0;
   const valor=(r)=>c.verNeto?r.neto:r.brutoTotal;
-
-  // ── gráfica: dos barras por puesto
   const cv=document.getElementById('cPuestos');
   if(cv&&typeof Chart!=='undefined'){
     const dark=document.body.classList.contains('dark');
@@ -7622,7 +6374,7 @@ function renderPuestos(){
         {label:'Compañero: soltero, sin hijos, sin discapacidad',
          data:A.map(r=>Math.round(div(valor(r)))),
          backgroundColor:c.lista.map((p,i)=>i===curIdx?'#8A97AB':'#C3CCDA'),borderWidth:0},
-        {label:'Tú: mismo puesto + tu IPT + tu discapacidad',
+        {label:'Tú: mismo puesto, con tu situación',
          data:Y.map(r=>Math.round(div(valor(r)))),
          backgroundColor:c.lista.map((p,i)=>i===curIdx?'#0B3D91':(p.sentencia?'#12A594':'#5B7BB4')),borderWidth:0}]},
       options:{indexAxis:'y',responsive:true,maintainAspectRatio:false,
@@ -7634,7 +6386,6 @@ function renderPuestos(){
             ticks:{color:dark?'#A0AEC0':'#8A97AB',font:{size:10},callback:v=>fmt(v)+'€'}},
           y:{grid:{display:false},ticks:{color:dark?'#A0AEC0':'#5A6A80',font:{size:10}}}}}});
   }
-
   const note=document.getElementById('puestos-note');
   if(note){
     const mejor=Y.reduce((a,b)=>valor(b)>valor(a)?b:a);
@@ -7658,7 +6409,6 @@ function renderPuestos(){
   try{renderPuestosProd();}catch(e){console.warn('prod',e);}
   try{renderBrutoReal();}catch(e){console.warn('bruto real',e);}
 }
-
 function renderPuestosTabla(A,Y,curIdx,anual){
   const tb=document.getElementById('puestos-tabla'); if(!tb)return;
   const c=puestosCfg(), pc=pensionCfg();
@@ -7668,7 +6418,7 @@ function renderPuestosTabla(A,Y,curIdx,anual){
   let h='<thead>'+
     '<tr class="pu-x"><th></th><th></th>'+
       '<th colspan="3" style="border-left:2px solid var(--border);color:var(--muted)">COMPAÑERO · soltero, sin hijos, sin discapacidad</th>'+
-      '<th colspan="4" style="border-left:2px solid var(--navy);color:var(--navy)">TÚ · mismo puesto + IPT + discapacidad</th>'+
+      '<th colspan="4" style="border-left:2px solid var(--navy);color:var(--navy)">TÚ · mismo puesto, con tu situación</th>'+
       '<th></th></tr>'+
     '<tr><th style="text-align:left">Puesto</th><th class="pu-x">Grupo / nivel</th>'+
       '<th class="pu-x" style="border-left:2px solid var(--border)">Bruto'+per+'</th><th class="pu-x">IRPF</th>'+
@@ -7689,12 +6439,10 @@ function renderPuestosTabla(A,Y,curIdx,anual){
         '<select onchange="setPuestoCampo(\''+p.id+'\',\'grupo\',this.value)" style="font-size:10px">'+
           RET_GRUPOS.map(g=>'<option'+(g===p.grupo?' selected':'')+'>'+g+'</option>').join('')+'</select> '+
         '<input type="number" min="1" max="30" value="'+p.nivel+'" onchange="setPuestoCampo(\''+p.id+'\',\'nivel\',this.value)" style="width:38px;font-size:10px;text-align:right"></td>'+
-      // compañero
       '<td class="pu-x" style="border-left:2px solid var(--border)">'+eur(div(a.brutoTotal))+'</td>'+
       '<td class="pu-x" style="color:var(--red)">−'+eur(div(a.irpf.cuota))+
         '<div style="font-size:9px;color:var(--faint)">'+(a.tipo*100).toFixed(1).replace('.',',')+'%</div></td>'+
       '<td style="font-weight:600;border-left:2px solid var(--border)">'+eur(div(a.neto))+'</td>'+
-      // tú
       '<td class="pu-x" style="border-left:2px solid var(--navy)">'+eur(div(y.B.anual))+'</td>'+
       '<td class="pu-x" style="color:var(--teal)">+'+eur(div(y.iptAnual))+'</td>'+
       '<td class="pu-x" style="color:var(--red)">−'+eur(div(y.irpf.cuota))+
@@ -7704,8 +6452,6 @@ function renderPuestosTabla(A,Y,curIdx,anual){
   });
   h+='</tbody>';
   tb.innerHTML=h;
-
-  // ── el desglose del puesto actual, línea a línea
   const box=document.getElementById('puestos-detalle');
   if(box){
     const a=A[curIdx], y=Y[curIdx];
@@ -7737,12 +6483,10 @@ function renderPuestosTabla(A,Y,curIdx,anual){
       fila('<strong>Le queda al año</strong>',fmt2(a.neto),'<span style="color:var(--teal)">'+fmt2(y.neto)+'</span>','')+
       fila('<strong>Al mes</strong>',fmt2(a.neto/12),'<span style="color:var(--teal)">'+fmt2(y.neto/12)+'</span>','')+
       '</tbody></table></div>';
-
-    // ── de dónde sale la diferencia
     const difTotal=y.neto-a.neto;
     const soloIpt=puestoNeto(y.p,{disc:0,conIpt:true});
-    const porIpt=soloIpt.neto-a.neto;              // lo que aporta cobrar la IPT
-    const porFiscal=y.neto-soloIpt.neto;           // lo que aporta la fiscalidad
+    const porIpt=soloIpt.neto-a.neto;
+    const porFiscal=y.neto-soloIpt.neto;
     d+='<div style="background:#E8F5EE;border:1px solid #9ED4B4;border-radius:6px;padding:.55rem .65rem;font-size:11.5px;color:var(--teal);margin-top:.5rem">'+
       '<strong>Cobras '+fmt2(difTotal)+'€ más al año que él</strong> ('+fmt2(difTotal/12)+'€/mes) en el mismo puesto, y son dos cosas distintas:'+
       '<ul style="margin:.35rem 0 0 1rem;padding:0">'+
@@ -7760,13 +6504,10 @@ function renderPuestosTabla(A,Y,curIdx,anual){
     markScrollables(box);
   }
 }
-
-// El resto del detalle: sentencia, retenciones y parámetros comunes
 function _puestosExtra(A,Y,curIdx){
   const c=puestosCfg(), pc=pensionCfg();
   const y=Y[curIdx];
   let d='';
-  // ── retención real contra impuesto real
   (function(){
     const nh=(typeof NOM_HIST==='function')?NOM_HIST():[];
     const con12=nh.filter(x=>x.nd&&x.nd.irpf_importe!=null)
@@ -7785,7 +6526,6 @@ function _puestosExtra(A,Y,curIdx){
         'es que tu pagador retiene como si la IPT no existiera. Puedes pedir en tu habilitación que te suban el tipo.')
        :(' Te sobran '+fmt2(-dif)+'€: te saldrá a devolver.'))+'</div>';
   })();
-  // ── la sentencia del nivel 20
   const sent=c.lista.find(p=>p.sentencia), mio=c.lista[curIdx];
   if(sent&&mio&&!mio.sentencia){
     const rs=perfilYo(sent), rm=Y[curIdx];
@@ -7801,7 +6541,6 @@ function _puestosExtra(A,Y,curIdx){
       'En Clases Pasivas sale del haber regulador de tu <em>subgrupo</em>, no de tu nivel de destino. '+
       'Subir a nivel '+sent.nivel+' es más sueldo hoy y más ahorro, pero ni un euro más de pensión.</div></div>';
   }
-  // ── parámetros comunes
   d+='<details style="margin-top:.6rem"><summary style="font-size:11.5px;font-weight:600;cursor:pointer">Ajustar los datos comunes a todos los puestos</summary>'+
     '<div style="display:flex;flex-wrap:wrap;gap:.45rem .9rem;font-size:11.5px;margin-top:.4rem">'+
     '<label>Trienios <input type="text" value="'+fmt2(c.trienios)+'" onchange="setPuestoCfg(\'trienios\',this.value)" style="width:60px;font-size:11px;text-align:right">€/mes</label>'+
@@ -7819,7 +6558,6 @@ function _puestosExtra(A,Y,curIdx){
     'actualizados a '+RET_ANIO+'; el tuyo es el real. Sueldo base, trienios y complemento de destino son las tablas oficiales de '+RET_ANIO+'.</div></details>';
   return d;
 }
-
 function setTab(t){
   ['dash','entrada','hist','vista','analisis','ahorro','puestos','viv'].forEach(id=>{
     document.getElementById('panel-'+id)?.classList.toggle('active',id===t);
@@ -7837,40 +6575,28 @@ function togglePanel(id,forceClose){
   const p=document.getElementById(id);if(!p)return;
   if(forceClose)p.classList.remove('open'); else p.classList.toggle('open');
 }
-
-
 let toastT;
 function toast(msg){
   const el=document.getElementById('toast');el.textContent=msg;el.classList.add('show');
   clearTimeout(toastT);toastT=setTimeout(()=>el.classList.remove('show'),2400);
 }
-
-// ═══════════════════════════════════════════════════════════════════════
-// NÓMINA BREAKDOWN
-// ═══════════════════════════════════════════════════════════════════════
 function toggleNomina(){
   const btn=document.getElementById('nom-toggle-btn');
   const box=document.getElementById('nom-box');
   btn.classList.toggle('open');box.classList.toggle('open');
-  // Render concept lists on first open if empty
   if(box.classList.contains('open')&&!_nominaDev.length&&!_nominaDed.length){
     resetNominaConcepts();
   }
   renderNominaConcepts();
 }
-
-// Default concepts (editable, removable, extensible)
 const DEF_NOM_DEV=['Salario base','C. Destino','C. Específico','Trienios','Prod. Objetivos a cuenta','Productividad por Objetivos','Productividad Remanente','C. Esp. Adicional','Horas extras','Otros devengos'];
 const DEF_NOM_DED=['MUFACE','Derechos Pasivos','Prorrateo IRPF','Anticipo','Otras deducciones'];
-let _nominaDev=[]; // [{id,name,amount}]
+let _nominaDev=[];
 let _nominaDed=[];
-
 function resetNominaConcepts(){
   _nominaDev=DEF_NOM_DEV.map((nm,i)=>({id:'nd_'+i,name:nm,amount:0}));
   _nominaDed=DEF_NOM_DED.map((nm,i)=>({id:'nx_'+i,name:nm,amount:0}));
 }
-
-// Modal genérico de solo lectura
 function showModal(title,html){
   let ov=document.getElementById('dlv-modal');
   if(!ov){
@@ -7884,7 +6610,6 @@ function showModal(title,html){
     '<div style="font-weight:700;color:var(--navy)">'+title+'</div>'+
     '<button onclick="document.getElementById(\'dlv-modal\').remove()" style="border:none;background:none;font-size:22px;cursor:pointer;color:var(--muted);line-height:1">×</button></div>'+html+'</div>';
 }
-// Consulta de solo lectura del desglose de una nómina
 function viewNominaDesglose(entryId){
   const e=incomeLog.find(x=>x.id===entryId);
   if(!e||!e.nd){toast('Esta entrada no tiene desglose');return;}
@@ -7899,22 +6624,18 @@ function viewNominaDesglose(entryId){
   html+='<div style="display:flex;justify-content:space-between;padding:7px 0 2px;border-top:2px solid var(--navy);font-weight:700;font-size:14px;margin-top:6px"><span>Líquido percibido</span><span class="pos">'+fmt2(e.amt||0)+'€</span></div>';
   showModal((e.desc||'Nómina')+' · '+(e.date||''),html);
 }
-// Carga un desglose de nómina guardado (nd) en el formulario, para editarlo/verlo
 function loadNominaData(nd){
   const el=id=>document.getElementById(id);
   if(nd&&(nd.devengos||nd.deducciones)){
     _nominaDev=(nd.devengos||[]).map((c,i)=>({id:'nd_'+i,name:c.name,amount:c.amount||0}));
-    // Las deducciones IRPF van al campo IRPF aparte; el resto (MUFACE, D. Pasivos…) a la lista
     _nominaDed=(nd.deducciones||[]).filter(c=>!/i\.?\s*r\.?\s*p\.?\s*f|irpf|retenci/i.test(c.name||''))
       .map((c,i)=>({id:'nx_'+i,name:c.name,amount:c.amount||0}));
     if(el('n-irpf-pct'))el('n-irpf-pct').value=nd.irpf_pct||0;
     if(el('n-irpf-imp'))el('n-irpf-imp').value=(nd.irpf_importe||0).toFixed(2);
   } else { resetNominaConcepts(); }
-  // Abrir el panel
   const btn=el('nom-toggle-btn'), box=el('nom-box');
   if(btn)btn.classList.add('open'); if(box)box.classList.add('open');
   renderNominaConcepts();
-  // Refresco de display SIN recalcular el IRPF desde el % (preserva el importe real)
   const totalDev=_nominaDev.reduce((s,c)=>s+(c.amount||0),0);
   const irpfImp=(nd&&nd.irpf_importe)||0;
   const otherDed=_nominaDed.reduce((s,c)=>s+(c.amount||0),0);
@@ -7923,7 +6644,6 @@ function loadNominaData(nd){
   if(el('n-total-ded'))el('n-total-ded').textContent=fmt(totalDed)+'€';
   if(el('n-liq'))el('n-liq').textContent=fmt(totalDev-totalDed)+'€';
 }
-
 function renderNominaConcepts(){
   const mk=(arr,kind)=>arr.map(c=>
     '<div style="display:flex;align-items:center;gap:.4rem;margin-bottom:4px">'+
@@ -7943,7 +6663,6 @@ function renderNominaConcepts(){
   if(xl)xl.innerHTML=mk(_nominaDed,'ded');
   calcNomina();
 }
-
 function addNominaConcept(kind){
   const arr=kind==='dev'?_nominaDev:_nominaDed;
   arr.push({id:(kind==='dev'?'nd_':'nx_')+Date.now(),name:'',amount:0});
@@ -7962,17 +6681,14 @@ function updateNominaConcept(kind,id,field,val){
   else c.amount=parseFloat(val)||0;
   calcNomina();
 }
-
 function calcNomina(){
   const totalDev=_nominaDev.reduce((s,c)=>s+(c.amount||0),0);
   const irpfPct=n('n-irpf-pct');
   let irpfImp=parseFloat(document.getElementById('n-irpf-imp')?.value)||0;
-  // If user typed a %, compute the IRPF amount from it (unless they typed an explicit importe)
   if(irpfPct>0){irpfImp=Math.round(totalDev*irpfPct/100*100)/100;}
   const otherDed=_nominaDed.reduce((s,c)=>s+(c.amount||0),0);
   const totalDed=irpfImp+otherDed;
   const liq=totalDev-totalDed;
-
   const el=id=>document.getElementById(id);
   if(el('n-irpf-imp')&&irpfPct>0)el('n-irpf-imp').value=irpfImp.toFixed(2);
   if(el('n-total-dev'))el('n-total-dev').textContent=fmt(totalDev)+'€';
@@ -7981,10 +6697,8 @@ function calcNomina(){
   if(el('fi-nom'))el('fi-nom').value=liq.toFixed(2);
   calcSummary();
 }
-
 function getNominaData(){
   const irpfImp=parseFloat(document.getElementById('n-irpf-imp')?.value)||0;
-  // Map known concept names to legacy fields for the Impuestos card
   const findAmt=(arr,name)=>arr.find(c=>(c.name||'').toLowerCase().includes(name))?.amount||0;
   return{
     total_dev:_nominaDev.reduce((s,c)=>s+(c.amount||0),0),
@@ -7992,37 +6706,18 @@ function getNominaData(){
     devengos:_nominaDev.map(c=>({name:c.name,amount:c.amount})),
     deducciones:_nominaDed.map(c=>({name:c.name,amount:c.amount})),
     irpf_pct:n('n-irpf-pct'),irpf_importe:irpfImp,
-    // Legacy fields (used by Impuestos card)
     s_base:findAmt(_nominaDev,'salario'),
     muface:findAmt(_nominaDed,'muface'),
     c_pasivas:findAmt(_nominaDed,'pasiv'),
     prorr:findAmt(_nominaDed,'prorrateo'),
   };
 }
-
-// ═══════════════════════════════════════════════════════════════════════
-// IMPUESTOS DASHBOARD CARD
-// ═══════════════════════════════════════════════════════════════════════
-
-// ════════════════════════════════════════════════════════════════════
-// v130 · LAS TRES FICHAS DEL DASHBOARD LEÍAN DEL SITIO EQUIVOCADO
-// ════════════════════════════════════════════════════════════════════
-// Impuestos decía "introduce nóminas con el formulario" teniendo veintiuna
-// cargadas, y el análisis de gastos salía en blanco con cientos de gastos
-// apuntados. Las dos miraban `records` —los registros mensuales guardados—
-// en vez de los datos reales. Y el último registro guardado es de enero de
-// 2026, así que el dashboard llevaba siete meses enseñando el vacío.
-// Es el mismo patrón que ya arreglamos en saldos y en flujos: dos fuentes
-// para la misma pregunta y la pantalla cogiendo la que no era.
-
-// El nombre legible de una categoría, sean las de serie o las tuyas.
 function catNombre(c){
   if(!c)return 'Sin clasificar';
   if(typeof CAT_LABELS!=='undefined'&&CAT_LABELS[c])return CAT_LABELS[c];
   const cc=(cfg.customCats||{})[c];
   return cc?cc:String(c);
 }
-// Gastos de un mes, agrupados por categoría, desde el registro real de gastos.
 function gastosMes(ym){
   const _ce=(typeof compExpenseIds==='function')?compExpenseIds():new Set();
   const porCat={}; const lista=[];
@@ -8043,8 +6738,6 @@ function gastosMes(ym){
   lista.sort((a,b)=>b.amt-a.amt);
   return {ym,total:Math.round(total*100)/100,cats,lista};
 }
-
-// ── Retenciones e impuestos del año, desde las nóminas de verdad ─────
 function impuestosAnio(anio){
   anio=Number(anio);
   const H=((typeof NOM_HIST==='function')?NOM_HIST():[])
@@ -8065,7 +6758,6 @@ function impuestosAnio(anio){
   const acum=H.reduce((a,n)=>suma(a,trozo(n)),cero);
   const ultimo=H.length?H[H.length-1]:null;
   const mes=ultimo?trozo(ultimo):cero;
-  // retención de intereses y dividendos declarada en la ficha fiscal
   const fc=(typeof fiscalCfg==='function')?fiscalCfg():{};
   const K=(typeof fiscalCapMob==='function')?fiscalCapMob(anio):{cobrado:0,total:0};
   const retCap=(Number(K.retEs)||0)+(Number(K.sinDato)||0)*((fc.capRetPct==null?19:Number(fc.capRetPct)||0)/100);
@@ -8076,14 +6768,6 @@ function impuestosAnio(anio){
   return {anio,meses:H.length,mes,acum,
     etiquetaMes:ultimo?(ultimo.desc||ultimo.ym):null, hay:H.length>0};
 }
-
-// ── Calendario fiscal: solo lo que está por venir ────────────────────
-// Antes listaba el inicio y el fin de la campaña de la Renta del año pasado
-// aunque ya hubieran pasado. Lo pasado no sirve para nada aquí: esta ficha
-// existe para que no te pille ningún pago por sorpresa. Ahora junta los
-// plazos del IRPF que la app ya calcula, los recibos que se repiten (IBI,
-// basura, agua, seguros) con su importe y su fecha aproximada, y las fechas
-// del calendario tributario que todavía no han pasado.
 function calendarioFiscal(){
   const hoy=todayISO();
   const ev=[];
@@ -8091,19 +6775,12 @@ function calendarioFiscal(){
     if(!fecha||fecha<hoy)return;
     ev.push({fecha,titulo,nota:nota||'',imp:(imp==null?null:Math.round(imp*100)/100),tipo});
   };
-  // 1 · lo que la app ya sabe que vas a pagar a Hacienda
   try{
     (typeof fiscalPrevisiones==='function'?fiscalPrevisiones():[]).forEach(p=>{
       push(p.fecha,p.concepto,p.nota||'',Number(p.importe)||0,'irpf');
     });
   }catch(e){fallo('motor',e)}
-  // 2 · recibos que se repiten: IBI, basura, seguros, agua…
   try{
-    // La declaración de la Renta ya viene calculada de las previsiones. Si
-    // además la colásemos aquí como "recibo que se repite", saldría tres veces:
-    // el cargo de junio, el de julio y el segundo plazo, cada uno detectado
-    // como un recibo distinto. Se filtran, salvo SUMA, que es el IBI y la
-    // basura del ayuntamiento y sí es un recibo de verdad.
     const ES_RENTA=/(agencia\s+(estatal\s+)?(de\s+la\s+)?admin|agencia\s+tributaria|^tributo\b|\baeat\b|autoliquidac)/i;
     (typeof detectReceipts==='function'?detectReceipts():[]).forEach(r=>{
       const nm=String(r.name||'');
@@ -8114,7 +6791,6 @@ function calendarioFiscal(){
         r.avgAmt, esTributo?'tributo':'recibo');
     });
   }catch(e){fallo('motor',e)}
-  // 3 · fechas del calendario tributario que aún no han pasado
   const y=Number(hoy.slice(0,4));
   [[y,3,2,'Se abre la campaña de la Renta '+(y-1),'Desde primeros de abril ya se puede presentar','campana'],
    [y,5,30,'Último día para presentar la Renta '+(y-1),'Si domicilias, el cargo del primer plazo es ese mismo día','campana'],
@@ -8123,15 +6799,12 @@ function calendarioFiscal(){
   ].forEach(([yy,mm,dd,t,n,tp])=>{
     push(yy+'-'+String(mm+1).padStart(2,'0')+'-'+String(dd).padStart(2,'0'),t,n,null,tp);
   });
-  // el mismo calendario del año que viene, para que junio no aparezca vacío en otoño
   [[y+1,3,2,'Se abre la campaña de la Renta '+y,'Desde primeros de abril','campana'],
    [y+1,5,30,'Último día para presentar la Renta '+y,'','campana']
   ].forEach(([yy,mm,dd,t,n,tp])=>{
     push(yy+'-'+String(mm+1).padStart(2,'0')+'-'+String(dd).padStart(2,'0'),t,n,null,tp);
   });
   ev.sort((a,b)=>a.fecha.localeCompare(b.fecha));
-  // Las fechas genéricas del calendario tributario sobran si ya hay una
-  // previsión tuya con importe para esos días: la tuya lleva la cifra.
   const conImporte=ev.filter(e=>e.tipo==='irpf');
   const out=[], vistos=new Set();
   ev.forEach(e=>{
@@ -8141,19 +6814,12 @@ function calendarioFiscal(){
   });
   return out;
 }
-
 function renderImpuestos(){
   const td=getTaxData();
-  // v130 · las nóminas viven en personal.nominasHist, no en los registros
-  // mensuales. Preguntando a `records` esta ficha decía que no había ninguna
-  // teniendo veintiuna cargadas.
   const IA=impuestosAnio(new Date().getFullYear());
   const hasNomData=IA.hay;
-
-  // Header
   const lbl=document.getElementById('tax-period-label');
   if(lbl)lbl.textContent='Año '+IA.anio+' · '+IA.meses+' nómina'+(IA.meses===1?'':'s')+' cargada'+(IA.meses===1?'':'s');
-
   const taxRows=(data,title)=>`
     <div class="tax-block">
       <div class="tax-block-title">${title}</div>
@@ -8167,7 +6833,6 @@ function renderImpuestos(){
       ${(data.rend_bruto||0)>0?`<div class="tax-row" style="font-size:11px"><span class="lbl" style="color:var(--teal)">Rendimientos brutos (capital mobiliario)</span><span class="pos">${fmt(data.rend_bruto)}€</span></div>`:''}
       <div class="tax-row"><span>Total retenciones</span><span class="neg"><strong>${fmt(data.total)}€</strong></span></div>
     </div>`;
-
   const grid=document.getElementById('tax-grid');
   if(grid){
     if(hasNomData){
@@ -8183,14 +6848,10 @@ function renderImpuestos(){
       </div>`;
     }
   }
-
-  // Stock IRPF projection — use ALL sell transactions regardless of whether month record saved
   const projBox=document.getElementById('tax-proj-box');
   if(projBox){
     const nowY=new Date().getFullYear();
     const prevY=nowY-1;
-
-    // Compute IRPF summary for a given year from sell transactions (FIFO gains)
     function yearIRPF(year){
       const sells=transactions.filter(function(t){
         if(t.type!=='sell')return false;
@@ -8204,11 +6865,8 @@ function renderImpuestos(){
       const effRate=gainPos>0?Math.round(irpf/gainPos*100):0;
       return {year,sells,totalGain,gainPos,lossNeg,irpf,effRate};
     }
-
     const prev=yearIRPF(prevY);
     const cur=yearIRPF(nowY);
-
-    // Operation rows for a year
     function opTable(sum){
       if(!sum.sells.length)return '<p style="font-size:11.5px;color:var(--muted);padding:.25rem 0">Sin ventas registradas en '+sum.year+'.</p>';
       const rows=sum.sells.map(function(t){
@@ -8230,8 +6888,6 @@ function renderImpuestos(){
           '<span class="coll-arr" id="'+cid+'-arr">▾</span></div>'+
         '<div id="'+cid+'" style="display:none;margin-top:.3rem">'+rowsHtml+'</div>';
     }
-
-    // Summary block for a year
     function yearBlock(sum,payNote,highlight){
       return '<div style="background:'+(highlight?'#FEF5E0':'var(--surface2)')+';border:1px solid '+(highlight?'#E0C060':'var(--border)')+';border-radius:var(--r-sm);padding:.625rem .75rem;margin-bottom:.625rem">'+
         '<div style="display:flex;justify-content:space-between;align-items:baseline;flex-wrap:wrap;gap:.25rem">'+
@@ -8248,7 +6904,6 @@ function renderImpuestos(){
         '<div style="margin-top:.4rem">'+opTable(sum)+'</div>'+
       '</div>';
     }
-
     const totalPending=prev.irpf+cur.irpf;
     projBox.innerHTML=
       '<div class="proj-tax-title">IRPF por plusvalías de acciones</div>'+
@@ -8264,19 +6919,10 @@ function renderImpuestos(){
         'Las minusvalías compensan plusvalías del mismo año y, el resto, en los 4 años siguientes. Consulta con tu asesor fiscal.</p>';
   }
 }
-
-// ═══════════════════════════════════════════════════════════════════════
-// VISTA MES — read-only view of a selected month
-// ═══════════════════════════════════════════════════════════════════════
-// ═══════════════════════════════════════════════════════════════════════
-// CONSULTAS — rango de fechas con sumatorios
-// ═══════════════════════════════════════════════════════════════════════
 function initVistaMes(){
-  // Default range: current month
   if(!document.getElementById('q-from').value){ setQuickRange('mes'); }
   else runConsulta();
 }
-
 function setQuickRange(which){
   const t=new Date();
   const y=t.getFullYear(),m=t.getMonth()+1;
@@ -8290,7 +6936,6 @@ function setQuickRange(which){
   document.getElementById('q-to').value=to;
   runConsulta();
 }
-
 function runConsulta(){
   const from=document.getElementById('q-from')?.value||'';
   const to=document.getElementById('q-to')?.value||'';
@@ -8299,53 +6944,31 @@ function runConsulta(){
   if(!from||!to){cnt.innerHTML='<div class="vista-empty">Elige fecha desde y hasta</div>';return;}
   const inRange=d=>d&&d>=from&&d<=to;
   const _ci=compIncomeIds(),_ce=compExpenseIds();
-
-  // Income
   const inc=incomeLog.filter(e=>inRange(e.date)&&!_ci.has(e.id)).sort((a,b)=>(a.date||'').localeCompare(b.date||''));
   const incByCat={};
   inc.forEach(e=>{incByCat[e.cat]=(incByCat[e.cat]||0)+e.amt;});
   const totInc=inc.reduce((s,e)=>s+e.amt,0);
-
-  // Expenses
   const exp=expenseLog.filter(e=>inRange(e.date)&&!_ce.has(e.id)).sort((a,b)=>(a.date||'').localeCompare(b.date||''));
   const expFijos=exp.filter(e=>e.kind==='fijo');
   const expEst=exp.filter(e=>e.kind==='estructural');
   const expOcio=exp.filter(e=>e.kind==='ocio');
   const sum=arr=>arr.reduce((s,e)=>s+e.amt,0);
   const totFijos=sum(expFijos),totEst=sum(expEst),totOcio=sum(expOcio);
-  // v126 · el total NO es la suma de los tres bloques: un gasto sin clasificar
-  // se quedaba fuera, y lo que te tienen que devolver se contaba como gasto
-  // tuyo. Mismo criterio que en Ahorro y en el dashboard.
   const totExp=exp.reduce((s,e)=>{
     const dev=(typeof pendDev==='function')?(Number(pendDev(e))||0):0;
     return s+Math.max(0,(Number(e.amt)||0)-dev);
   },0);
-
-  // Stock operations in range
   const stkOps=transactions.filter(t=>(t.type==='buy'||t.type==='sell')&&inRange(t.date))
     .sort((a,b)=>(a.date||'').localeCompare(b.date||''));
-  // v128 · OJO con el nombre: esto son SOLO las plusvalías afloradas al vender.
-  // La ganancia del bloque de acciones en Análisis incluye además lo que han
-  // subido o bajado las que sigues teniendo, así que son dos números distintos
-  // midiendo cosas distintas y ninguno está mal. Los nombres lo dicen.
   const realizedPL=stkOps.filter(t=>t.type==='sell').reduce((s,t)=>s+(t.gainLoss||0),0);
-
-  // Fund contributions in range
   const aports=transactions.filter(t=>t.type==='fund_aport'&&inRange(t.date));
   const totAport=aports.reduce((s,t)=>s+(t.amount||0),0);
-
   const ahorro=totInc-totExp;
-
   const ING_CAT={nomina:'Nómina',ipt:'IPT/Pensión',dividendo:'Dividendo',rend:'Rendimiento',extra:'Extraordinario',otro2:'Otro'};
   const card=(l,v,c,sub)=>'<div class="vista-sum-card"><div class="vista-sum-lbl">'+l+'</div><div class="vista-sum-val" style="color:'+c+'">'+fmt(v)+'€</div>'+
     (sub?'<div style="font-size:10px;color:var(--muted);margin-top:.2rem;line-height:1.4">'+sub+'</div>':'')+'</div>';
-
   const listRows=(arr,fmtRow)=>arr.length?arr.map(fmtRow).join(''):'<div class="vista-row"><span class="lbl" style="color:var(--faint)">Ninguno en el rango</span></div>';
-
   const CR=(typeof crecimientoPeriodo==='function')?crecimientoPeriodo(from,to):null;
-  // v138 · Lo que vendes con ganancia no es todo tuyo: nadie retiene al vender,
-  // pero el IRPF del ahorro se debe desde ese mismo día y se paga en la
-  // declaración del año siguiente. Aquí va ya descontado.
   const PV=(typeof plusvaliasNetas==='function')
     ? plusvaliasNetas(stkOps.filter(t=>t.type==='sell'))
     : {bruto:realizedPL,irpf:0,neto:realizedPL,tipo:0};
@@ -8365,14 +6988,12 @@ function runConsulta(){
           : (PV.bruto<0?'en pérdidas: no pagas y compensan futuras ganancias':'sin IRPF que pagar')):'')+
     (CR?card('Ha crecido tu dinero',CR.total,CR.total>=0?'var(--gold)':'var(--red)'):'')+
   '</div>';
-  // qué parte del ahorro no se va a repetir
   if(typeof ahorroExtraNota==='function'){
     const M=_mesesDe(from,to);
     const nota=ahorroExtraNota(M.f,M.t,{siempre:true});
     if(nota)html+='<div style="font-size:11.5px;color:var(--muted);margin:.1rem 0 .5rem;padding:.4rem .55rem;'+
       'background:var(--surface);border:1px dashed var(--line);border-radius:7px">'+nota+'</div>';
   }
-  // de qué se compone lo que ha crecido
   if(CR){
     const sg=v=>(v>=0?'+':'−')+fmt(Math.abs(Math.round(v)))+'€';
     html+='<div style="font-size:11.5px;color:var(--muted);margin:.1rem 0 .5rem;padding:.45rem .55rem;'+
@@ -8390,23 +7011,17 @@ function runConsulta(){
         '): eso lo tienes en Análisis → Rentabilidad por bloque.':'')+
       '</div>';
   }
-
-  // Nota de compensados excluidos en el rango
   const incComp=incomeLog.filter(e=>inRange(e.date)&&_ci.has(e.id));
   const expComp=expenseLog.filter(e=>inRange(e.date)&&_ce.has(e.id));
   if(incComp.length||expComp.length){
     const ci=incComp.reduce((s,e)=>s+(e.amt||0),0), ce=expComp.reduce((s,e)=>s+(e.amt||0),0);
     html+='<div style="font-size:11.5px;color:var(--muted);margin:.1rem 0 .5rem;padding:.4rem .55rem;background:var(--surface);border:1px dashed var(--line);border-radius:7px">⇄ Compensados y excluidos en este rango: '+incComp.length+' ingreso(s) ('+fmt(ci)+'€) y '+expComp.length+' gasto(s) ('+fmt(ce)+'€). No cuentan en los totales de arriba ni en los listados.</div>';
   }
-
-  // Income section
   html+='<div class="vista-section"><div class="vista-section-title">💰 Ingresos ('+fmt(totInc)+'€)</div><div class="vista-block">';
   html+=Object.entries(incByCat).map(([c,v])=>'<div class="vista-row"><span class="lbl">'+(ING_CAT[c]||c)+'</span><span class="val pos">'+fmt(v)+'€</span></div>').join('');
   html+='<div style="border-top:.5px solid var(--border)"></div>';
   html+=listRows(inc,e=>'<div class="vista-tx-row"><span class="vista-tx-date">'+fmtDate(e.date)+'</span><span class="vista-tx-cat cat-nomina">'+(ING_CAT[e.cat]||e.cat)+'</span><span class="vista-tx-name">'+escapeHtml(e.desc)+'</span><span class="vista-tx-amt pos">'+fmt2(e.amt)+'€</span></div>');
   html+='</div></div>';
-
-  // Expenses section
   const catSummary=(arr)=>{
     const by={}; arr.forEach(e=>{const c=e.cat||'otro';(by[c]=by[c]||{n:0,t:0});by[c].n++;by[c].t+=(e.amt||0);});
     const rows=Object.entries(by).sort((a,b)=>b[1].t-a[1].t);
@@ -8424,8 +7039,6 @@ function runConsulta(){
   html+=expBlock('🏠 Gastos fijos',expFijos,totFijos);
   html+=expBlock('🔧 Gastos estructurales',expEst,totEst,true);
   html+=expBlock('🎉 Ocio y consumo',expOcio,totOcio);
-
-  // Stock operations
   if(stkOps.length){
     html+='<div class="vista-section"><div class="vista-section-title">📈 Operaciones de acciones</div><div class="vista-block">';
     html+=stkOps.map(t=>{
@@ -8438,16 +7051,8 @@ function runConsulta(){
     }).join('');
     html+='</div></div>';
   }
-
   cnt.innerHTML=html;
 }
-
-// ═══════════════════════════════════════════════════════════════════════
-// RENTABILIDAD ANUALIZADA (XIRR), CALENDARIO FISCAL, COMPENSACIÓN DE MINUSVALÍAS
-// ═══════════════════════════════════════════════════════════════════════
-
-// XIRR via Newton-Raphson. flows: [{date:'YYYY-MM-DD', amount:number}]
-// (negative = money in / invested, positive = money out / current value)
 function xirr(flows){
   if(flows.length<2)return null;
   const t0=new Date(flows[0].date).getTime();
@@ -8466,7 +7071,6 @@ function xirr(flows){
   }
   return (r>-1&&r<100&&isFinite(r))?r:null;
 }
-
 let _rentabOpen=false;
 function toggleRentab(){
   _rentabOpen=!_rentabOpen;
@@ -8476,23 +7080,19 @@ function toggleRentab(){
   if(arr)arr.textContent=_rentabOpen?'▾':'▸';
   try{ALM.setItem('dlv_rentab_open',_rentabOpen?'1':'0');}catch(e){fallo('ALM.setItem',e)}
 }
-
 function renderRentabilidad(){
   const box=document.getElementById('rentab-box');
   if(!box)return;
   const today=todayISO();
   const rows=[];
-  // Funds: aportaciones (negative flows) + current VL (positive)
   cfg.funds.forEach(f=>{
     const vl=getFundVLInfo(f.id).amount||0;
     const aports=transactions.filter(t=>t.type==='fund_aport'&&t.fundId===f.id&&t.date)
       .map(t=>({date:t.date,amount:-(t.amount||0)}));
-    // Initial invested from cfg (if no aport tx, approximate as a single flow — skip if unknown)
     const invested=getFundInvested(f.id);
     if(vl<=0&&!aports.length)return;
     let flows=aports.slice();
     if(!flows.length&&invested>0){
-      // No dated aportaciones: can't compute XIRR reliably; show simple return only
       const gain=vl-invested;const pct=invested>0?gain/invested*100:0;
       rows.push({name:f.name,vl,invested,xirr:null,simple:pct});
       return;
@@ -8502,16 +7102,6 @@ function renderRentabilidad(){
     const gain=vl-invested;const pct=invested>0?gain/invested*100:0;
     rows.push({name:f.name,vl,invested,xirr:r,simple:pct});
   });
-  // v146 · Aquí había el error más gordo de la app. La "rentabilidad total"
-  // comparaba el valor de lo que te queda contra TODO lo que habías comprado,
-  // sin sumar lo que cobraste al vender. Una posición de la que hubieras
-  // vendido la mitad salía en pérdidas aunque hubieras ganado dinero: compras
-  // 1.000€, vendes la mitad por 700€, lo que queda vale 600€ → lo real es
-  // +30% y la tabla decía −40%. Y en la misma fila la TIR sí contaba las
-  // ventas, así que las dos columnas se contradecían. Ahora la rentabilidad
-  // total es (valor + ventas + dividendos − invertido) / invertido, que es lo
-  // que de verdad ha pasado con tu dinero. Las posiciones ya cerradas también
-  // aparecen: su resultado es tan real como el de las abiertas.
   const agg=getStockAggregates();
   cfg.stocks.filter(s=>agg[s.id]&&agg[s.id].totalBoughtShares>1e-6).forEach(s=>{
     const A=agg[s.id];
@@ -8519,7 +7109,6 @@ function renderRentabilidad(){
     const val=abierta?(getStockInfo(s.id).amount||0):0;
     const buys=transactions.filter(t=>t.type==='buy'&&t.stockId===s.id&&t.date)
       .map(t=>({date:t.date,amount:-((t.total||0)+(t.costs||0))}));
-    // lo que entra por una venta es neto de comisión, igual que en la plusvalía
     const sells=transactions.filter(t=>t.type==='sell'&&t.stockId===s.id&&t.date)
       .map(t=>({date:t.date,amount:(t.total||0)-(t.costs||0)}));
     const divs=dividendosDe(s.id).filter(d=>d.date).map(d=>({date:d.date,amount:d.amt||0}));
@@ -8530,9 +7119,6 @@ function renderRentabilidad(){
     let flows=[...buys,...sells,...divs];
     if(val>0)flows.push({date:today,amount:val});
     let r=flows.length>=2?xirr(flows.sort((a,b)=>a.date.localeCompare(b.date))):null;
-    // v147 · Anualizar tres semanas de un +4% da +98%/año. Es correcto y es
-    // mentira: no dice nada de lo que rinde la posición, solo que el periodo es
-    // demasiado corto para anualizar nada. Por debajo de medio año no se enseña.
     const prim=flows.length?flows[0].date:null;
     const dias=prim?Math.round((Date.parse(today)-Date.parse(prim))/864e5):0;
     const corta=dias<180;
@@ -8580,7 +7166,6 @@ function renderRentabilidad(){
         '</div>';
     })();
 }
-
 function renderFiscalCalendar(){
   const box=document.getElementById('fiscal-box');
   if(!box)return;
@@ -8632,7 +7217,6 @@ function renderFiscalCalendar(){
 function renderLossComp(){
   const box=document.getElementById('loss-comp-box');
   if(!box)return;
-  // Net gain/loss per year from sells
   const byYear={};
   transactions.filter(t=>t.type==='sell').forEach(t=>{
     const y=t.year||parseInt((t.date||'').slice(0,4))||0;
@@ -8644,7 +7228,7 @@ function renderLossComp(){
   const nowY=new Date().getFullYear();
   const rows=lossYears.map(y=>{
     const loss=byYear[y];
-    const expires=y+4; // compensable durante los 4 años siguientes
+    const expires=y+4;
     const yearsLeft=expires-nowY;
     const status=yearsLeft<0?'caducada':(yearsLeft===0?'último año':'hasta '+expires);
     const color=yearsLeft<0?'var(--red)':(yearsLeft<=1?'var(--amber)':'var(--muted)');
@@ -8657,10 +7241,6 @@ function renderLossComp(){
     '<strong style="font-size:11.5px;color:var(--muted)">Minusvalías compensables</strong>'+rows+
     '<p style="font-size:10px;color:var(--faint);margin-top:.25rem">Las pérdidas compensan plusvalías del mismo año y de los 4 ejercicios siguientes.</p></div>';
 }
-
-// v169 · Tu nombre y tus reglas ya no están en el código: hay que cargarlos una
-// vez. Mientras falten, aviso arriba del todo, porque sin ellos un extracto
-// metería como ingresos o gastos las transferencias entre tus cuentas.
 function renderTitularBanner(){
   const el=document.getElementById('titular-banner'); if(!el)return;
   const usa=(incomeLog.length+expenseLog.length)>0;
@@ -8674,18 +7254,12 @@ function renderTitularBanner(){
 }
 function renderAll(){
   try{renderTitularBanner();}catch(e){fallo('renderTitularBanner',e)}
-  // Ensure valid state
   if(dashViewIdx>=records.length) dashViewIdx=-1;
-  if(dashViewIdx===-999) dashViewIdx=-1; // reset no-data sentinel on full re-render
+  if(dashViewIdx===-999) dashViewIdx=-1;
   initDashSelectors();
-  refreshLiveRecord(); // v110 · antes de pintar nada, rehacer la foto del mes en curso
+  refreshLiveRecord();
   renderKPIs();renderTable();initCharts();renderImpuestos();renderGastosDashboard();
   renderRentabilidad();renderFiscalCalendar();renderLossComp();
-  // v135 · Análisis no se refrescaba nunca desde aquí. Importabas la cartera de
-  // DEGIRO, se guardaban las valoraciones nuevas, se repintaba el dashboard…
-  // y las tablas de Análisis seguían con las de antes hasta que salías de la
-  // pestaña y volvías a entrar. Se repinta solo si está a la vista, que es
-  // cuando importa y cuando no cuesta nada.
   if(!_enRenderAnalisis){
     _enRenderAnalisis=true;
     try{ if(document.getElementById('panel-analisis')?.classList.contains('active'))renderAnalisis(); }
@@ -8694,14 +7268,11 @@ function renderAll(){
   }
 }
 let _enRenderAnalisis=false;
-
-// On load, point the dashboard at the CURRENT calendar month (today)
 function goToCurrentMonth(){
   const today=new Date();
   const cy=today.getFullYear();
   const cm=today.getMonth()+1;
   const idx=records.findIndex(r=>r.year===cy&&r.month===cm);
-  // Ensure the current year exists in the year selector even if no records yet
   const ysel=document.getElementById('dash-year');
   if(ysel){
     const years=[...new Set([cy,...records.map(r=>r.year)])].sort((a,b)=>b-a);
@@ -8714,30 +7285,23 @@ function goToCurrentMonth(){
     dashViewIdx=idx;
     renderKPIs();
   } else {
-    // No saved record for current month — try a live record from balance log / transactions
     const live=buildLiveRecord(cy,cm);
     if(live.hasData&&live.pat>0){
       _liveRecord=live;
       dashViewIdx=-2;
       renderKPIs();
-      initCharts(); // refresh chart to include the live point
+      initCharts();
     } else {
       dashViewIdx=-999;
       renderKPIsNoData(cy,cm);
     }
   }
 }
-
-
-// ════════════════════════════════════════════
-// v94 · RED DE SEGURIDAD: instantánea + deshacer antes de tocar datos en bloque
-// ════════════════════════════════════════════
 function currentStateObj(){
   return {_app:'DisfrutaLaVida-Patrimonio',_version:37,_exported:new Date().toISOString(),
     cfg,records,transactions,soldStocks:[...soldStocks],
     balanceLog,incomeLog,expenseLog,brokerFlows,reembolsos,personal};
 }
-// Guarda el estado ANTES de una operación destructiva. Devuelve false si no cabe.
 function snapshotState(label){
   try{
     ALM.setItem('dlv_undo',JSON.stringify({label,at:new Date().toISOString(),data:currentStateObj()}));
@@ -8784,10 +7348,6 @@ function undoLast(){
     toast('↩ Estado restaurado');
   }catch(e){toast('No se pudo deshacer: '+e.message);}
 }
-
-// ════════════════════════════════════════════
-// v94 · REVISIÓN DE DATOS
-// ════════════════════════════════════════════
 let _diagOpen=false;
 function toggleDiag(){
   _diagOpen=!_diagOpen;
@@ -8796,7 +7356,6 @@ function toggleDiag(){
   if(a)a.textContent=_diagOpen?'▾':'▸';
   if(_diagOpen)renderDiag();
 }
-// v166 · Lo que ocupan tus datos, estén en IndexedDB o en ALM
 function lsBytes(){
   try{ return ALM.tamano(); }catch(e){ return 0; }
 }
@@ -8812,8 +7371,6 @@ function findDupes(todos){
     list.forEach(x=>{if(isHistExp(x))return;const key=dupKeyOf(x,isInc);(map[key]||(map[key]=[])).push(x);});
     Object.values(map).forEach(g=>{
       if(g.length<2)return;
-      // v124 · dos cobros iguales el mismo día no siempre son un error: la
-      // IPT paga mensualidad y extra juntas en junio y noviembre.
       if(!todos&&typeof dupEsperado==='function'&&dupEsperado(g,isInc))return;
       if(!todos&&ok.has(dupGroupKey(g,isInc)))return;
       out[k].push(g);
@@ -8821,22 +7378,10 @@ function findDupes(todos){
   });
   return out;
 }
-
-// ── v124 · DUPLICADOS QUE NO LO SON ─────────────────────────────────
-// El detector marcaba como repetidos los dos cobros de la IPT de junio y de
-// noviembre. No lo son: son la mensualidad y la paga extraordinaria, que
-// llegan el mismo día y por el mismo importe. Y además solo había un botón,
-// "borrar", así que la única salida era cargarse un ingreso legítimo.
-//
-// Dos arreglos. Uno automático: la app ya sabe cuántas pagas tiene tu IPT,
-// así que en junio y noviembre espera dos y no se queja. Y otro manual, que
-// vale para cualquier caso futuro: cada grupo tiene su botón de "es válido"
-// y se recuerda para siempre.
 function dupOkList(){ cfg.dupOk=cfg.dupOk||[]; return cfg.dupOk; }
 function dupGroupKey(g,isInc){
   return (isInc?'i|':'e|')+dupKeyOf(g[0],isInc)+'|'+g.length;
 }
-// Repeticiones que la propia estructura del dato explica.
 function dupEsperado(g,isInc){
   if(!isInc)return false;
   const x=g[0]||{};
@@ -8861,7 +7406,6 @@ function dupOlvidarValidos(){
   cfg.dupOk=[]; save(); renderDiag();
   try{renderAll();}catch(e){fallo('renderAll',e)}
 }
-// Borra los repetidos de UN grupo, dejando el primero.
 function dupBorrarGrupo(key){
   const D=findDupes(true);
   const g=[...D.exp.map(x=>[x,false]),...D.inc.map(x=>[x,true])]
@@ -8881,7 +7425,6 @@ function dupBorrarGrupo(key){
   try{renderGastosList();renderTxIngList();}catch(e){fallo('renderGastosList',e)}
   toast('🗑 '+sobran.length+' borrado(s) · puedes deshacerlo');
 }
-// Pinta un grupo con sus dos salidas: darlo por bueno o borrar el sobrante.
 function dupFilaHTML(g,isInc){
   const key=dupGroupKey(g,isInc);
   const t=escapeHtml(g[0].name||g[0].desc||'(sin concepto)').slice(0,46);
@@ -8894,14 +7437,6 @@ function dupFilaHTML(g,isInc){
         'onclick="dupBorrarGrupo(\''+key+'\')">borrar</button>'+
     '</span></div>';
 }
-
-
-// ── v125 · SALDOS DEL MISMO DÍA QUE SE CONTRADICEN ──────────────────
-// Dos apuntes de la misma cuenta, el mismo día, con importes distintos. La
-// app se queda con el último que metiste, que es lo razonable: si lo
-// corregiste a mano después de importar el extracto, la corrección manda.
-// Pero el apunte viejo se queda ahí, viaja en cada copia y en cada sync, y
-// basta que una pantalla ordene distinto para que reaparezca. Mejor borrarlo.
 function balContradicciones(){
   const porClave={};
   (typeof balanceLog!=='undefined'?balanceLog:[]).forEach((e,i)=>{
@@ -8917,7 +7452,7 @@ function balContradicciones(){
   Object.entries(porClave).forEach(([k,arr])=>{
     if(arr.length<2)return;
     if(new Set(arr.map(([e])=>Math.round((Number(e.amount)||0)*100))).size<2)return;
-    const orden=arr.slice().sort((a,b)=>b[1]-a[1]);      // el último metido, primero
+    const orden=arr.slice().sort((a,b)=>b[1]-a[1]);
     const [tipo,refId,date]=k.split('|');
     out.push({tipo,refId,date,nombre:nom(tipo,refId),
       gana:orden[0][0], pierden:orden.slice(1).map(x=>x[0]),
@@ -8925,11 +7460,6 @@ function balContradicciones(){
   });
   return out.sort((a,b)=>String(b.date).localeCompare(String(a.date)));
 }
-// v172 · Limpieza automática después de importar: lo que la revisión del
-// Buzón ya detectaba con pruebas y había que limpiar a mano.
-//  · saldos del mismo día con dos cifras: se queda el último que entró
-//  · meses guardados que no cuadran con tus apuntes: se ponen al día
-// (los apuntes repetidos por renombrar los quita la nueva con P.corregirDuplicados)
 function limpiezaAuto(){
   let saldos=0, meses=0;
   try{ const kill=new Set(); balContradicciones().forEach(c=>c.pierden.forEach(e=>{ if(e.id)kill.add(e.id); }));
@@ -8967,12 +7497,6 @@ function balContradiccionesHTML(){
       ' <span style="color:var(--teal)">(se usa '+fmt2(c.gana.amount)+'€)</span>').join('<br>')+
     (C.length>6?'<br>y '+(C.length-6)+' más…':'');
 }
-
-
-// ── v127 · APUNTES CON FECHA FUTURA ─────────────────────────────────
-// Un dedazo al teclear el año y el apunte se va a un mes que todavía no ha
-// llegado. No da error en ningún sitio: simplemente queda fuera de todos los
-// periodos, así que el dinero desaparece de los cálculos sin avisar.
 function apuntesFuturos(){
   const hoy=todayISO();
   const out=[];
@@ -8994,12 +7518,7 @@ function apuntesFuturosHTML(){
   return F.slice(0,8).map(x=>fmtDate(x.date)+' · '+x.tipo+' · '+escapeHtml(x.desc).slice(0,34)+' · '+fmt2(x.imp)+'€').join('<br>')+
     (F.length>8?'<br>y '+(F.length-8)+' más…':'');
 }
-
 function staleBalances(days){
-  // v110 · getLatestBalance devuelve el IMPORTE, no la entrada. El código
-  // anterior hacía new Date(importe).date → NaN, y NaN<lim es false: el aviso
-  // de "saldo viejo" no saltaba NUNCA. La app te decía "todo en orden" con
-  // fondos sin tocar desde hacía meses.
   const lim=Date.now()-days*864e5;
   const out=[];
   const chk=(tipo,refType,lista)=>{
@@ -9018,7 +7537,6 @@ function renderDiag(){
   if(!badge)return;
   const bytes=lsBytes();
   const kb=Math.round(bytes/1024);
-  // v166 · en IndexedDB no hay tope de 5 MB: ya no hay límite del que avisar
   const sinTope=ALM.modo==='idb';
   const pct=sinTope?0:Math.min(100,Math.round(bytes/(5*1024*1024)*100));
   const dup=findDupes();
@@ -9076,7 +7594,6 @@ function renderDiag(){
     (u?' <button type="button" class="btn-xs" onclick="undoLast()" style="margin-left:.4rem">Deshacer</button>'+
        ' <button type="button" class="btn-xs" onclick="discardUndo()" style="margin-left:.2rem">Descartar copia</button>':''),
     'Antes de cada importación, fusión o cambio en bloque se guarda una copia interna del estado anterior.'+(u?' Ocupa unos '+Math.round((ALM.getItem('dlv_undo')||'').length/1024)+' KB.':''));
-  // v169 · lo que antes se perdía sin dejar rastro
   h+=li(FALLOS.length?'⚠️':'✓','<strong>Fallos internos desde que abriste la app</strong>: '+(FALLOS.length||'ninguno'),
     FALLOS.length?('<div style="font-size:11px;color:var(--muted);line-height:1.5">'+
       FALLOS.slice(-6).reverse().map(f=>escapeHtml(f.donde+': '+f.m)).join('<br>')+'</div>'+
@@ -9108,16 +7625,9 @@ function diagCleanDupes(){
   try{renderGastosList();renderTxIngList();}catch(e){fallo('renderGastosList',e)}
   toast('🗑 '+extra+' duplicados borrados · puedes deshacerlo');
 }
-
-// ════════════════════════════════════════════
-// v94 · SALUD FINANCIERA: colchón, caída desde máximos y deriva del gasto
-// ════════════════════════════════════════════
-// Categorías que puedes recortar mañana sin cambiar de vida.
-// Se listan explícitamente para que sepas qué entra en el cálculo.
 const CAT_DISCRECIONAL=new Set(['ocio','restaurante','viaje','ropa','estanco','suscripciones']);
 function patOf(r){return getCash(r)+getFondos(r)+getAcc(r)-getDeuda(r);}
 function saludNow(){return _liveRecord||last();}
-// Serie mensual de patrimonio: cierres + el mes vivo si es posterior al último cierre
 function saludPatSeries(){
   const out=records.map(r=>({ym:r.year+'-'+String(r.month).padStart(2,'0'),label:r.label,pat:patOf(r)}));
   const lv=_liveRecord;
@@ -9127,7 +7637,6 @@ function saludPatSeries(){
   }
   return out.filter(x=>isFinite(x.pat));
 }
-// Gastos reales del usuario: fuera los agregados históricos deducidos 2015-2024
 function saludRealExpenses(){
   const ce=compExpenseIds();
   return expenseLog.filter(x=>!isHistExp(x)&&!ce.has(x.id))
@@ -9146,7 +7655,6 @@ function ymAdd(ym,n){
   return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0');
 }
 function ymNow(){const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0');}
-// El mes en curso está a medias: para comparar se usa el último mes cerrado
 function saludLastClosedYM(){
   const m=saludMonthlyExp();
   const cur=ymNow();
@@ -9158,12 +7666,6 @@ function saludSumRange(m,fromYM,toYM){
   Object.keys(m).forEach(k=>{if(k>=fromYM&&k<=toYM){s+=m[k];n++;}});
   return {sum:s,months:n};
 }
-// Primer mes con gasto registrado de verdad. Antes de esa fecha no hay
-// movimientos importados, así que comparar contra ese periodo daría subidas
-// del +400% que no son subidas: son huecos de datos.
-// Tus importaciones arrancan poco a poco (6, 2, 5, 8, 12, 18, 32, 50... movimientos
-// al mes). Se considera cubierto el primer mes que alcanza la mitad de tu volumen
-// habitual y cuyo mes siguiente también lo alcanza, para no morder un pico suelto.
 function saludCoverageStart(cnt){
   const ks=Object.keys(cnt).sort();
   if(!ks.length) return null;
@@ -9175,8 +7677,6 @@ function saludCoverageStart(cnt){
   }
   return ks[ks.length-1];
 }
-// Dos periodos sólo son comparables si el antiguo tiene un volumen de movimientos
-// parecido al reciente. Si no, la "subida" sería el hueco de datos, no tu gasto.
 function saludComparable(nOld,nNew){return nNew>0&&nOld>=nNew*0.6;}
 function saludCountRange(cnt,fromYM,toYM){
   let n=0;Object.keys(cnt).forEach(k=>{if(k>=fromYM&&k<=toYM)n+=cnt[k];});return n;
@@ -9189,22 +7689,17 @@ function saludMetrics(){
   const cur=ymNow();
   const lastClosed=saludLastClosedYM();
   const endWin=lastClosed||ymAdd(cur,-1);
-  // gasto medio: los últimos 12 meses cerrados, recortando lo anterior a la
-  // cobertura de datos para no promediar meses vacíos
   let startWin=ymAdd(endWin,-11);
   if(covStart&&startWin<covStart) startWin=covStart;
   const w1=saludSumRange(m,startWin,endWin);
   const prevEnd=ymAdd(startWin,-1), prevStart=ymAdd(startWin,-w1.months);
   const w2=saludSumRange(m,prevStart,prevEnd);
-  // sólo comparamos si la ventana anterior está igual de cubierta
   const nWin=saludCountRange(cnt,startWin,endWin), nPrev=saludCountRange(cnt,prevStart,prevEnd);
   const cmpOk=!!covStart&&prevStart>=covStart&&w2.months>=Math.max(3,w1.months-1)&&saludComparable(nPrev,nWin);
   const avg12=w1.months?w1.sum/w1.months:0;
   const r=saludNow();
   const cash=r?getCash(r):0, pat=r?patOf(r):0;
   const series=saludPatSeries();
-  // caída desde máximos (sólo desde que el patrimonio es significativo: >5.000€,
-  // si no los saltos de 2015 sobre saldos de 3 cifras dominan el cálculo)
   let peak=0,peakYM=null,curDD=0,worst=0,worstYM=null;
   series.forEach(p=>{
     if(p.pat>peak){peak=p.pat;peakYM=p.label;}
@@ -9214,7 +7709,6 @@ function saludMetrics(){
     }
   });
   if(peak>0) curDD=(series.length?series[series.length-1].pat-peak:0)/peak;
-  // discrecional sobre la misma ventana
   let disc=0,tot=0;
   saludRealExpenses().forEach(x=>{
     const k=(x.date||'').slice(0,7);
@@ -9223,7 +7717,6 @@ function saludMetrics(){
       if(CAT_DISCRECIONAL.has(x.cat)) disc+=Number(x.amt)||0;
     }
   });
-  // mismo mes del año anterior — sólo si ese mes tiene datos de verdad
   const yoyCur=lastClosed?(m[lastClosed]||0):0;
   const yoyPrevKey=lastClosed?ymAdd(lastClosed,-12):null;
   const yoyOk=!!(yoyPrevKey&&covStart&&yoyPrevKey>=covStart
@@ -9255,9 +7748,6 @@ function renderSalud(){
     const p=(a-b)/b*100;
     return {t:(p>=0?'+':'')+p.toFixed(1).replace('.',',')+'%',c:p<=0?'teal':'red'};
   };
-  // v138 · El gasto medio, con exactamente un año de declaración dentro: se
-  // descuenta la que hubiera caído en la ventana y se pone la previsión entera.
-  // Así ni falta (el año que no tocó pagar) ni sobra (el año que cayeron dos).
   const IPT=iptNetaMes();
   const irpfAnual=irpfAnualPrevisto();
   let irpfEnVentana=0; const irpfPagos=[];
@@ -9273,24 +7763,16 @@ function renderSalud(){
   const gastoBaseMes=meses?(Math.max(0,d.sum12-irpfEnVentana)/meses):d.avg12;
   const avgTot=gastoBaseMes+(meses?irpfAnual/meses*(meses/12):0);
   const colchon=avgTot>0?d.cash/avgTot:0;
-  // Lo que consume patrimonio no es el gasto, es el gasto menos la IPT, que
-  // es vitalicia. Si la IPT cubre el gasto, el patrimonio no se toca: la
-  // autonomía no es un número de meses, es indefinida.
-  // v140 · La autonomía se mide sobre el gasto de VIVIR, sin la declaración:
-  // en ese escenario no hay nómina y la IPT sola no tributa.
   const AU=autonomiaDetalle(gastoBaseMes,d.cash,d.pat);
   const autonomia=AU.meses;
   const autonomiaSinIpt=gastoBaseMes>0?d.pat/gastoBaseMes:0;
   const yoy=d.yoyOk?pctTxt(d.yoyCur,d.yoyPrev):null;
   const y12=d.cmpOk?pctTxt(d.sum12,d.sumPrev12):null;
-  // el denominador lleva también su parte de declaración: si no, lo recortable
-  // parece pesar más de lo que pesa
   const totConIRPF=Math.max(0,d.totCat-irpfEnVentana)+irpfAnual*(meses/12);
   const discPct=totConIRPF>0?d.disc/totConIRPF*100:0;
   const ddTxt=d.curDD>=-0.001?'en máximos':(d.curDD*100).toFixed(1).replace('.',',')+'%';
   const win=fmtMonth(d.startWin)+' → '+fmtMonth(d.endWin);
   const sinDato='<span style="color:var(--faint);font-size:13px">sin histórico</span>';
-
   box.innerHTML=
     kc('Colchón de liquidez',saludMonthsWord(colchon),
        'cash '+fmt(d.cash)+'€ ÷ '+fmt(avgTot)+'€/mes'+
@@ -9319,7 +7801,6 @@ function renderSalud(){
        yoy?yoy.c:'')+
     kc('Gasto discrecional',Math.round(discPct)+'%',
        fmt(d.disc/Math.max(1,meses))+'€/mes de '+fmt(totConIRPF/Math.max(1,meses))+'€ · lo recortable','purple');
-
   if(note)note.innerHTML='<div style="font-size:11.5px;color:var(--muted);margin-top:.5rem;line-height:1.55">'+
     '<strong>Cómo se calcula:</strong> el gasto medio son los <strong>'+d.months12+' últimos meses cerrados</strong> ('+win+'); '+
     'el mes en curso se excluye porque está a medias y ensuciaría la media. '+
@@ -9349,37 +7830,12 @@ function renderSalud(){
       :'La <strong>autonomía</strong> supone gastar el patrimonio sin que rente nada: es un suelo, no una previsión.')+
     '</div>';
 }
-
-
-// ════════════════════════════════════════════════════════════════════
-// v138 · LO QUE HACIENDA SE LLEVA, DENTRO DE LAS CUENTAS
-// ════════════════════════════════════════════════════════════════════
-// Tres números de la app se estaban contando en bruto y no lo son:
-//
-//   · Las plusvalías realizadas. Vendes con 5.000 € de ganancia y no son
-//     5.000 € tuyos: nadie te retiene al vender, pero el 19-21% lo debes
-//     desde ese mismo día. Enseñarlo en bruto es enseñar dinero prestado.
-//   · El gasto medio, que ignoraba la declaración de la renta. Es un pago
-//     anual, seguro y de los grandes: dejarlo fuera hace que el colchón y
-//     la autonomía salgan más largos de lo que son, y que el porcentaje de
-//     gasto discrecional salga más alto, porque el denominador va corto.
-//   · La autonomía, que suponía cero ingresos. Falso en tu caso: la IPT es
-//     vitalicia y se cobra pase lo que pase. Lo que consume patrimonio no
-//     es el gasto, es el gasto MENOS la IPT.
-
-// ── El IRPF de unas plusvalías, medido en el margen ──────────────────
-// El tipo no es una constante: depende de dónde caiga la ganancia dentro de
-// tu base del ahorro, donde ya están los intereses y los dividendos del año.
-// Por eso se calcula como diferencia: lo que pagarías con ella menos lo que
-// pagarías sin ella.
 function irpfDePlusvalias(anio,ganancia){
   if(!(ganancia>0))return 0;
   let otros=0;
   try{ const K=fiscalCapMob(Number(anio)); otros=Math.max(0,Number(K&&K.total)||0); }catch(e){fallo('K',e)}
   return Math.max(0,calcIRPFGain(otros+ganancia)-calcIRPFGain(otros));
 }
-// Las ventas de un periodo, año por año: cada año fiscal tiene su propia
-// base del ahorro y las pérdidas de un año no bajan el tipo de otro.
 function plusvaliasNetas(ventas){
   const porAnio={};
   (ventas||[]).forEach(t=>{
@@ -9391,11 +7847,6 @@ function plusvaliasNetas(ventas){
   return {bruto,irpf,neto:bruto-irpf,porAnio,
     tipo:bruto>0?irpf/bruto:0};
 }
-
-// ── La IPT, neta y por meses ─────────────────────────────────────────
-// Tributa (no está exenta: solo lo están la absoluta y la gran invalidez),
-// así que lo que de verdad entra en casa es el bruto menos su IRPF. Y se
-// calcula sobre la IPT sola, que es lo que quedaría si dejaras de trabajar.
 function iptNetaMes(){
   const vacio={anual:0,neta:0,mes:0,cuota:0,hay:false};
   try{
@@ -9412,65 +7863,22 @@ function iptNetaMes(){
     return {anual,neta:F.neto,mes:F.neto/12,cuota:F.cuota,pagas,brutoMes:mes,hay:true};
   }catch(e){ return vacio; }
 }
-
-// ── La declaración del año que viene, como gasto ─────────────────────
 function irpfAnualPrevisto(){
   try{
     const P=(typeof fiscalPrevisiones==='function'?fiscalPrevisiones():[])
       .filter(x=>/declaraci|irpf|renta/i.test(String(x.concepto||'')));
-    // Ojo con coger la primera por fecha: la más próxima suele ser el segundo
-    // plazo del año pasado, que es solo el 40% de aquella declaración. Lo que
-    // se busca aquí es lo que cuesta un año entero, así que fuera los plazos
-    // y, de lo que quede, la cifra mayor.
     const enteras=P.filter(x=>!/plazo/i.test(String(x.concepto||'')));
     const L=(enteras.length?enteras:P).map(x=>Math.max(0,Number(x.importe)||0));
     if(L.length)return Math.max.apply(null,L);
   }catch(e){fallo('motor',e)}
   return 0;
 }
-// ── Reconocer un pago de la renta ya hecho ───────────────────────────
-// Hace falta para no contarlo dos veces junto a la previsión. Y no es trivial:
-// el cargo de la AEAT no dice "IRPF" por ninguna parte, se llama "AGENCIA
-// ESTATAL DE LA ADMINISTRACION TRIBUTAR", y el segundo plazo de noviembre
-// aparece como "TRIBUTO" seguido de un número de referencia. La primera
-// versión no pillaba ninguno de los dos y sumaba la previsión encima de lo ya
-// pagado: el gasto medio salía inflado.
-// La segunda lista es igual de necesaria: el IBI y la basura los cobra "SUMA
-// GESTION TRIBUTARIA", que también lleva la palabra tributaria y no tiene nada
-// que ver con la renta. Esos son gastos recurrentes de verdad y se quedan.
 const RE_IRPF_GASTO=/agencia\s+estatal|administraci[oó]n\s+tributaria|\baeat\b|\bhacienda\b|\birpf\b|declaraci[oó]n|modelo\s*100|renta\s*20\d\d|\btributo\s+\d/i;
 const RE_NO_IRPF=/suma\s+gesti|\bibi\b|basura|vado|catastro|circulaci|\bitv\b|\btasa\b|multa|\bdgt\b|diputaci|ayuntamiento/i;
 function esPagoIRPF(nombre){
   const n=String(nombre||'');
   return RE_IRPF_GASTO.test(n)&&!RE_NO_IRPF.test(n);
 }
-
-
-// ── La autonomía, contada como se vive de verdad ─────────────────────
-// v140 · Lo viste antes que yo: si la autonomía supone dejar de trabajar,
-// la declaración de la renta que la app tiene prevista NO pinta nada ahí. Esa
-// previsión está construida sobre tu nómina, y en ese escenario no hay nómina.
-// Una IPT sola, de unos X € al año, no llega al mínimo que tributa: cero IRPF.
-//
-// Pero cero del todo tampoco. Quedan dos cosas:
-//
-//   · La declaración del último año trabajado, que se debe igual aunque dejes
-//     de trabajar en enero. Se descuenta UNA vez del patrimonio, como la deuda
-//     que es, en vez de arrastrarla todos los meses.
-//   · El IRPF de lo que hay que vender para comer. El dinero no está todo en
-//     la cuenta: para sacar 1.000 € de un fondo con plusvalía hay que vender
-//     más de 1.000 €, porque una parte se la queda Hacienda. Por eso se cuenta
-//     en dos tramos: primero el efectivo, que no tributa, y después las
-//     inversiones, que sí.
-// ─── v172 · Si dejaras de trabajar hoy, con la pensión ───────────────
-// autonomiaDetalle() es un suelo sin pensión: el dinero se acaba y ya. Pero
-// aunque lo dejaras hoy (una excedencia), la pensión de Clases Pasivas se cobra
-// a los 65 con los años de servicio que tengas, y la IPT sube al 75 % desde los
-// 55 si no trabajas. Esta cuenta va mes a mes con todo eso, con el IRPF de cada
-// etapa y sin que el patrimonio rente nada: sigue siendo un suelo. Primero se
-// gasta el efectivo; después las inversiones, con el IRPF de vender (el mismo
-// factor de autonomiaDetalle). La renta de este año se paga igual. El plan de
-// pensiones entra a los 65, con un 20 % de IRPF a ojo.
 function autonomiaConPension(gastoVidaMes,cash,pat){
   const c=pensionCfg(), hoy=todayISO(), g=Number(gastoVidaMes)||0;
   if(!c.nacimientoFecha||!c.fIngreso||g<=0)return null;
@@ -9507,16 +7915,13 @@ function autonomiaConPension(gastoVidaMes,cash,pat){
 function autonomiaDetalle(gastoVidaMes,cash,pat){
   const IPT=iptNetaMes();
   const drenaje=Math.max(0,(Number(gastoVidaMes)||0)-IPT.mes);
-  const deuda=irpfAnualPrevisto();                 // la última declaración, se debe igual
-  // v171 · el plan de pensiones no se puede gastar: fuera
+  const deuda=irpfAnualPrevisto();
   let ppVal=0; try{ (cfg.funds||[]).filter(esPP).forEach(f=>{ ppVal+=Number((getFundVLInfo(f.id)||{}).amount)||0; }); }catch(e){}
   const inv=Math.max(0,(Number(pat)||0)-(Number(cash)||0)-ppVal);
-  // Qué parte del valor de tus inversiones es plusvalía latente: es lo único
-  // que tributa al vender. Las pérdidas no suman aquí (compensan, no pagan).
   let valor=0, ganancia=0;
   try{
     (cfg.funds||[]).forEach(f=>{
-      if(esPP(f))return;   // v171
+      if(esPP(f))return;
       const v=Number((getFundVLInfo(f.id)||{}).amount)||0;
       const c=Number(getFundInvested(f.id))||0;
       if(v>0){ valor+=v; ganancia+=Math.max(0,v-c); }
@@ -9529,8 +7934,8 @@ function autonomiaDetalle(gastoVidaMes,cash,pat){
     });
   }catch(e){fallo('motor',e)}
   const g=valor>0?Math.min(1,ganancia/valor):0;
-  const tipo=0.19;                                  // primer tramo de la base del ahorro
-  const factor=1/Math.max(0.5,1-g*tipo);            // hay que vender esto por cada euro que gastas
+  const tipo=0.19;
+  const factor=1/Math.max(0.5,1-g*tipo);
   if(drenaje<=0)return {infinita:true,drenaje:0,ipt:IPT,deuda,g,factor,mesesCash:0,mesesInv:0,meses:Infinity};
   const cashUtil=Math.max(0,(Number(cash)||0)-deuda);
   const mesesCash=cashUtil/drenaje;
@@ -9538,10 +7943,6 @@ function autonomiaDetalle(gastoVidaMes,cash,pat){
   return {infinita:false,drenaje,ipt:IPT,deuda,g,factor,valorInv:inv,
     mesesCash,mesesInv,meses:mesesCash+mesesInv};
 }
-
-// ════════════════════════════════════════════
-// v94 · RECATEGORIZACIÓN EN BLOQUE DE GASTOS "OTRO"
-// ════════════════════════════════════════════
 const RECAT_STOP=new Set(['pago','pagos','movil','moviles','tarjeta','compra','compras','recibo','recib','transf','trans','del','las','los','por','con','sau','slu','com','www','online','espana','spain','eur','card','payment','operacion','cargo','importe']);
 function recatNorm(s){
   return String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'')
@@ -9550,16 +7951,12 @@ function recatNorm(s){
 function recatTokens(name){
   return recatNorm(cleanDesc(name)).split(' ').filter(w=>w.length>2&&!/\d/.test(w)&&!RECAT_STOP.has(w));
 }
-// Agrupa "AMZN MKTP ES A1B2C3" y "AMZN MKTP ES D4E5F6" bajo la misma clave.
-// Fuera pasarelas y topónimos: así "PAYPAL *TIENDA" agrupa por "tienda" y
-// "DEPORTES MADRID CENTRO" por "deportes", que es lo que identifica el gasto.
 function recatKey(name){
   const all=recatTokens(name);
   const t=all.filter(w=>!RECAT_PAY.has(w)&&!RECAT_GEO.has(w));
   const use=t.length?t:all;
   return use.slice(0,3).join(' ')||recatNorm(name).slice(0,24)||'(sin concepto)';
 }
-// Los agregados históricos 2015-2024 no son gastos reales que puedas clasificar
 function isHistExp(x){return String(x.id||'').startsWith('histexp_');}
 function recatIgnored(){return cfg.recatIgnored||(cfg.recatIgnored=[]);}
 function recatPending(includeIgnored){
@@ -9567,8 +7964,6 @@ function recatPending(includeIgnored){
   return expenseLog.filter(x=>(!x.cat||x.cat==='otro')&&!isHistExp(x)
     &&(includeIgnored||!ig.has(recatKey(x.name))));
 }
-
-// ─── Motor de sugerencias ────────────────────────────────────────────
 let _recatIndex=null;
 function recatBuildIndex(){
   const idx={};
@@ -9580,13 +7975,8 @@ function recatBuildIndex(){
   });
   _recatIndex=idx;
 }
-// Pasarelas de pago: aparecen en el concepto pero no dicen NADA del gasto.
-// Sin esto, "PAYPAL *FERRETERIA" acababa en Suscripciones sólo porque
-// la mayoría de tus cargos de PayPal lo son.
 const RECAT_PAY=new Set(['paypal','bizum','sumup','redsys','stripe','klarna','izettle','tpv','visa','mastercard','maestro','contactless','revolut','payu','adyen','verse','twyp','applepay','gpay','shopify','wallet']);
-// Topónimos: "MEDIA MARKT MURCIA" no es Hogar por ser de Murcia.
 const RECAT_GEO=new Set(['madrid','barcelona','valencia','sevilla','zaragoza','malaga','murcia','palma','bilbao','alicante','cordoba','valladolid','vigo','gijon','coruna','vitoria','granada','elche','oviedo','badalona','cartagena','terrassa','jerez','sabadell','mostoles','alcala','pamplona','almeria','fuenlabrada','leganes','donostia','santander','castellon','burgos','albacete','getafe','alcorcon','logrono','salamanca','huelva','marbella','lleida','tarragona','leon','cadiz','jaen','ourense','girona','lugo','caceres','melilla','ceuta','toledo','pontevedra','palencia','zamora','avila','segovia','soria','cuenca','teruel','huesca','merida','guadalajara','alcasser','picassent','thader','condomina','espinardo','alcantarilla','torrevieja','orihuela','molina','alcobendas','torrejon','parla','coslada','majadahonda','pozuelo','aranjuez','reus','mataro','cornella','hospitalet','manresa','sitges','figueres','vilanova','benidorm','gandia','sagunto','paterna','torrent','alcoy','elda','petrer','villena','denia','javea','calpe','altea','lorca','aguilas','yecla','jumilla','cieza','motril','ronda','estepona','fuengirola','torremolinos','linares','ubeda','antequera','ecija','utrera','algeciras','sanlucar','ferrol','compostela','aviles','langreo','mieres','irun','eibar','getxo','barakaldo','portugalete','calahorra','tudela','aranda','ponferrada','plasencia','almendralejo','puertollano','talavera','tomelloso','hellin','almansa','ibiza','mahon','manacor','arrecife','maspalomas','telde','laguna','xanadu','parquesur','plenilunio','bonaire','maquinista','marineda','zenia','nueva','centro','sur','norte','este','oeste']);
-// Sinónimos de comercio → se resuelven contra TUS categorías propias por nombre
 const RECAT_ALIAS=[[/\bamzn\b|\bamazon\b/,'amazon'],[/aliexpress|\bali ?express\b/,'aliexpress']];
 const RECAT_HINTS=[
   [/\bbar\b|taberna|tasca|meson|cafeter|cerveceri|pizzer|burger|kebab|churrer|bodegon|freidur|asador|gastrobar/,'restaurante'],
@@ -9601,8 +7991,6 @@ function catKeyByLabel(lbl){
   const t=String(lbl).toLowerCase();
   return Object.keys(CAT_LABELS).find(k=>String(CAT_LABELS[k]).toLowerCase()===t)||null;
 }
-// Voto ponderado: el comercio casi siempre encabeza el concepto, y sólo cuentan
-// las palabras que en TU historial apuntan a una categoría de forma consistente.
 function recatVotes(g){
   if(!_recatIndex) recatBuildIndex();
   const votes={};
@@ -9611,9 +7999,9 @@ function recatVotes(g){
     const m=_recatIndex[t]; if(!m)return;
     const tot=Object.values(m).reduce((a,b)=>a+b,0);
     const top=Object.entries(m).sort((a,b)=>b[1]-a[1])[0];
-    if(top[1]/tot<0.7)return;                 // palabra ambigua: no cuenta
-    if(!CAT_LABELS[top[0]])return;            // categoría borrada
-    const w=i===0?3:(i===1?2:1);              // peso por posición
+    if(top[1]/tot<0.7)return;
+    if(!CAT_LABELS[top[0]])return;
+    const w=i===0?3:(i===1?2:1);
     votes[top[0]]=(votes[top[0]]||0)+w*Math.min(top[1],5);
     (votes._ev||(votes._ev={}))[top[0]]=Math.max((votes._ev||{})[top[0]]||0,top[1]);
   });
@@ -9621,27 +8009,21 @@ function recatVotes(g){
   return {list:Object.entries(votes).sort((a,b)=>b[1]-a[1]),ev};
 }
 function recatSuggest(g){
-  // 1) una regla tuya de importación (lo más fiable que hay)
   const auto=catExpense(g.sample);
   if(auto&&auto!=='otro'&&CAT_LABELS[auto]) return {cat:auto,why:'coincide con una regla tuya'};
   const nm=recatNorm(cleanDesc(g.sample));
-  // 2) alias de comercio hacia una categoría tuya
   for(const [re,lbl] of RECAT_ALIAS){
     if(re.test(nm)){const k=catKeyByLabel(lbl); if(k) return {cat:k,why:'es '+lbl};}
   }
-  // 3) voto de tus gastos ya clasificados
   const {list,ev}=recatVotes(g);
   if(list.length&&list[0][1]>=6&&(list.length===1||list[0][1]>=list[1][1]*1.5))
     return {cat:list[0][0],why:ev[list[0][0]]+' gasto'+(ev[list[0][0]]!==1?'s':'')+' tuyo'+(ev[list[0][0]]!==1?'s':'')+' con esa palabra'};
-  // 4) palabra clave genérica
   for(const [re,c] of RECAT_HINTS) if(re.test(nm)&&CAT_LABELS[c]) return {cat:c,why:'palabra clave'};
-  // 5) indicio flojo: se muestra pero no entra en el "aplicar todo"
   if(list.length) return {cat:list[0][0],why:'indicio débil, revísalo',weak:true};
   return null;
 }
-
 let _recatCache=[];
-let _recatOpen=false; // v110 · plegado por defecto: no debe ocupar la pantalla a diario
+let _recatOpen=false;
 let _recatShowIgnored=false;
 function recatGroups(){
   const g={};
@@ -9660,8 +8042,6 @@ function toggleRecat(){
 }
 function recatToggleIgnored(){_recatShowIgnored=!_recatShowIgnored;renderRecatPanel();}
 function catOptionsHtml(sel){
-  // sin sugerencia se queda en blanco a propósito: nunca debe aplicarse una
-  // categoría sólo porque sea la primera de la lista
   return '<option value=""'+(sel?'':' selected')+'>— elige categoría —</option>'+
     Object.entries(CAT_LABELS).map(([k,v])=>
       '<option value="'+k+'"'+(k===sel?' selected':'')+'>'+v+'</option>').join('');
@@ -9764,20 +8144,10 @@ function recatApplyAllSuggestions(){
   recatRefreshViews();
   toast('✅ '+n+' gastos clasificados');
 }
-
-// ════════════════════════════════════════════
-// v94 · USABILIDAD: fechas por defecto + tablas deslizables en móvil
-// ════════════════════════════════════════════
 function todayISO(){
   const t=new Date();
   return t.getFullYear()+'-'+String(t.getMonth()+1).padStart(2,'0')+'-'+String(t.getDate()).padStart(2,'0');
 }
-// v169 · FECHAS SIN PASAR POR LA HORA UNIVERSAL
-// toISOString() da la fecha en UTC. Con una fecha a medianoche de España, eso
-// es el día anterior: sumar 65 años al 3/4/1980 daba el 2/4/2045, y de ahí el
-// «a los 65… con 64 años» de la jubilación. Estas funciones trabajan con la
-// fecha tal cual: las de sumar, en UTC de principio a fin (sin horarios de
-// verano por medio), y isoLocal, con la fecha que ves en el reloj.
 function isoLocal(d){
   return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
 }
@@ -9787,28 +8157,23 @@ function isoMasMeses(iso,n){
   const d=_isoUTC(iso), dia=d.getUTCDate();
   d.setUTCDate(1); d.setUTCMonth(d.getUTCMonth()+n);
   const ult=new Date(Date.UTC(d.getUTCFullYear(),d.getUTCMonth()+1,0)).getUTCDate();
-  d.setUTCDate(Math.min(dia,ult));              // 31 de marzo menos un mes: 28 o 29 de febrero
+  d.setUTCDate(Math.min(dia,ult));
   return d.toISOString().slice(0,10);
 }
 function isoMasAnios(iso,n){ return isoMasMeses(iso,12*n); }
 function isoDias(a,b){ return Math.round((_isoUTC(b)-_isoUTC(a))/864e5); }
-// Rellena con la fecha de hoy cualquier input[data-today] que esté vacío.
-// (v93 tenía 5 campos con un template literal sin interpolar → salían en blanco)
 function initTodayDates(root){
   const scope=root||document;
   scope.querySelectorAll('input[type="date"][data-today]').forEach(el=>{
     if(!el.value) el.value=todayISO();
   });
 }
-
 let _wrapPending=false;
 function markScrollables(scope){
   (scope||document).querySelectorAll('.tbl-scroll').forEach(w=>{
     w.classList.toggle('is-scrollable',w.scrollWidth-w.clientWidth>4);
   });
 }
-// Envuelve cada <table> en un contenedor con scroll horizontal propio, para que
-// el desbordamiento se quede dentro de la tabla y no desplace la página entera.
 function wrapTables(root){
   const scope=root||document;
   let touched=false;
@@ -9828,7 +8193,6 @@ function scheduleWrapTables(){
   _wrapPending=true;
   requestAnimationFrame(()=>{ _wrapPending=false; wrapTables(); initTodayDates(); });
 }
-// Cualquier render que inyecte HTML nuevo queda cubierto sin tocar cada función.
 function initLayoutObserver(){
   try{
     const obs=new MutationObserver(muts=>{
@@ -9844,15 +8208,6 @@ function initLayoutObserver(){
   }catch(e){console.warn('observer',e)}
   window.addEventListener('resize',()=>markScrollables());
 }
-
-// ════════════════════════════════════════════
-// v96 · DATOS PERSONALES FUERA DEL CÓDIGO
-// ════════════════════════════════════════════
-// Hasta la v95 tus nóminas desglosadas y la serie diaria de la cartera vivían
-// dentro del propio archivo HTML. Eso significaba que cualquier copia del
-// programa llevaba tu sueldo dentro, y que ese histórico no se podía editar
-// desde la interfaz ni viajaba en tus copias de seguridad. Ahora son datos
-// como los demás: se guardan, se exportan y se sincronizan.
 let personal={nominasHist:[],stockDaily:[],fundAnchors:[]};
 function NOM_HIST(){return personal.nominasHist||[];}
 function STK_DAILY(){return personal.stockDaily||[];}
@@ -9866,15 +8221,12 @@ function loadPersonal(){
   personal.fundAnchors=personal.fundAnchors||[];
   personal.fundSeries=personal.fundSeries||{};
   personal.navHistory=personal.navHistory||{};
-  // Migración automática desde las versiones que los llevaban incrustados
   let mig=0;
   try{
     if(!personal.nominasHist.length&&typeof NOMINAS_HIST!=='undefined'&&NOMINAS_HIST.length){
       personal.nominasHist=JSON.parse(JSON.stringify(NOMINAS_HIST));mig++;}
     if(!personal.stockDaily.length&&typeof STOCK_DAILY_RECON!=='undefined'&&STOCK_DAILY_RECON.length){
       personal.stockDaily=JSON.parse(JSON.stringify(STOCK_DAILY_RECON));mig++;}
-    if(!personal.fundAnchors.length&&typeof COBAS_REAL_ANCHORS!=='undefined'&&COBAS_REAL_ANCHORS.length){
-      personal.fundAnchors=JSON.parse(JSON.stringify(COBAS_REAL_ANCHORS));mig++;}
     if(!Object.keys(personal.fundSeries).length&&typeof FUND_SERIES!=='undefined'&&Object.keys(FUND_SERIES).length){
       personal.fundSeries=JSON.parse(JSON.stringify(FUND_SERIES));mig++;}
   }catch(e){console.warn('migracion personal',e);}
@@ -9923,7 +8275,6 @@ function importPersonalFile(ev){
   r.onload=e=>{
     try{
       const j=JSON.parse(e.target.result);
-      // v169 · el archivo de ajustes personales (tu nombre y tus reglas)
       if(j&&j._tipo==='dlv-ajustes-personales'){
         if(!guardedAction('cargar tus ajustes personales')){ev.target.value='';return;}
         const R=aplicarAjustesPersonales(j);
@@ -9944,7 +8295,6 @@ function importPersonalFile(ev){
   };
   r.readAsText(f);
 }
-// Aviso si hay datos de uso pero falta el histórico personal
 function renderPersonalBanner(){
   const el=document.getElementById('personal-banner');
   if(!el)return;
@@ -9958,18 +8308,6 @@ function renderPersonalBanner(){
     '<button class="btn-sm" onclick="document.getElementById(\'personal-file\').click()" '+
     'style="font-size:11.5px;background:var(--amber);color:#fff;border-color:var(--amber)">⬆ Importar</button>';
 }
-
-// ════════════════════════════════════════════
-// v95 · SINCRONÍA DE TRES VÍAS ENTRE DISPOSITIVOS (por archivo)
-// ════════════════════════════════════════════
-// El "Fusionar" clásico mete lo del archivo por id y siempre gana el que entra:
-// si borraste algo aquí, el archivo del otro aparato lo resucita, y si tocaste
-// lo mismo en los dos sitios uno de los cambios desaparece sin avisar.
-// Aquí se guarda una HUELLA del estado en la última sincronía (sólo hashes, no
-// una copia). Con esa base se distingue "esto lo añadió el otro" de "esto lo
-// borré yo", que es lo único que hace falta para no perder nada.
-
-// ─── Huella estable ──────────────────────────────────────────────────
 function stableStr(v){
   if(v===undefined) return 'u';
   if(v===null||typeof v!=='object') return JSON.stringify(v);
@@ -9982,8 +8320,6 @@ function hash32(s){
   return h.toString(36);
 }
 function itemHash(x){return hash32(stableStr(x));}
-
-// ─── Qué colecciones se sincronizan y cómo se identifica cada elemento ──
 const SYNC_NS=[
   {k:'records',      label:'meses',            get:s=>s.records||[],      set:(s,a)=>s.records=a,      key:x=>x.id,
    desc:x=>x.label||x.id},
@@ -10005,7 +8341,6 @@ const SYNC_NS=[
   {k:'cfg.debts',    label:'deudas',           get:s=>s.cfg.debts||[],    set:(s,a)=>s.cfg.debts=a,    key:x=>x.id, desc:x=>x.name||x.id},
   {k:'cfg.gastos_fijos', label:'gastos fijos', get:s=>s.cfg.gastos_fijos||[], set:(s,a)=>s.cfg.gastos_fijos=a, key:x=>x.id, desc:x=>x.name||x.id},
   {k:'cfg.brokers',  label:'brókers',          get:s=>s.cfg.brokers||[],  set:(s,a)=>s.cfg.brokers=a,  key:x=>x.id, desc:x=>x.name||x.id},
-  // sin id propio: la clave es el contenido
   {k:'cfg.catRules', label:'reglas de categoría', get:s=>s.cfg.catRules||[], set:(s,a)=>s.cfg.catRules=a,
    key:x=>String(x.m||'').toLowerCase()+'|'+String(x.cat||''), desc:x=>'"'+x.m+'" → '+(CAT_LABELS[x.cat]||x.cat)},
   {k:'cfg.customCats', label:'categorías propias',
@@ -10038,8 +8373,6 @@ const SYNC_NS=[
    get:s=>Object.entries(((s.personal||{}).navHistory)||{}).map(([k,v])=>({k,v})),
    set:(s,a)=>{s.personal=s.personal||{};s.personal.navHistory={};a.forEach(x=>{s.personal.navHistory[x.k]=x.v;});},
    key:x=>x.k, desc:x=>(x.v&&x.v.n?x.v.n+' días':x.k)},
-  // v115 · Sin esta entrada los precios importados en el iMac no llegarían
-  // nunca al iPad: la sincronía solo mueve lo que está en esta tabla.
   {k:'personal.stockPrices', label:'precios históricos de acciones',
    get:s=>Object.entries(((s.personal||{}).stockPrices)||{}).map(([k,v])=>({k,v})),
    set:(s,a)=>{s.personal=s.personal||{};s.personal.stockPrices={};a.forEach(x=>{s.personal.stockPrices[x.k]=x.v;});},
@@ -10049,8 +8382,6 @@ const SYNC_NS=[
    set:(s,a)=>{s.soldStocks=a.map(x=>x.v);},
    key:x=>String(x.v), desc:x=>x.v},
 ];
-
-// ─── Estado como objeto plano (mismo formato que el archivo de copia) ──
 function syncLocalState(){
   return {personal:JSON.parse(JSON.stringify(personal)),
     cfg:JSON.parse(JSON.stringify(cfg)),
@@ -10103,11 +8434,6 @@ function setSyncDeviceName(v){
   try{ALM.setItem('dlv_devname',String(v||'').trim()||syncDeviceName());}catch(e){fallo('ALM.setItem',e)}
   renderSyncPanel();
 }
-
-// ─── Fusión de tres vías ─────────────────────────────────────────────
-// base = huella {clave:hash} del estado en la última sincronía, o null la
-// primera vez (sin base no se puede saber si algo falta porque el otro lo
-// borró o porque yo lo añadí: en ese caso no se borra nada).
 function mergeNs(ns,localArr,remoteArr,base,stale){
   const L=new Map(),R=new Map();
   (localArr||[]).forEach(x=>{const k=String(ns.key(x));if(k!=='undefined'&&k!=='null')L.set(k,x);});
@@ -10116,12 +8442,6 @@ function mergeNs(ns,localArr,remoteArr,base,stale){
   if(base)Object.keys(base).forEach(k=>keys.add(k));
   const final=new Map(), conflicts=[];
   const rep={add:[],del:[],upd:[]};
-  // ARCHIVO YA INCORPORADO: su contador es menor que el de nuestra última
-  // sincronía, así que ese archivo (o uno posterior) ya se fusionó aquí y todo
-  // lo suyo pasó por el filtro entonces. Lo que tiene y nosotros no, lo
-  // borramos después a propósito. No aporta nada: se deja el estado intacto.
-  // (La huella guarda el último estado, no todo lo visto nunca, así que un
-  // borrado viejo parecería "nuevo" si nos fiásemos sólo de ella.)
   if(stale){
     L.forEach((v,k)=>final.set(k,v));
     return {ns,final,conflicts,rep};
@@ -10135,18 +8455,18 @@ function mergeNs(ns,localArr,remoteArr,base,stale){
     if(has(l)&&has(r)){
       if(lh===rh){final.set(k,l);return;}
       if(!base||!inBase){conflicts.push({k,l,r,kind:'ambos-nuevo'});return;}
-      if(bh===lh){final.set(k,r);rep.upd.push({k,item:r});return;}   // sólo cambió el otro
-      if(bh===rh){final.set(k,l);return;}                             // sólo cambié yo
+      if(bh===lh){final.set(k,r);rep.upd.push({k,item:r});return;}
+      if(bh===rh){final.set(k,l);return;}
       conflicts.push({k,l,r,kind:'ambos-editado'});return;
     }
     if(has(l)&&!has(r)){
-      if(!base||!inBase){final.set(k,l);return;}                      // lo añadí yo
-      if(bh===lh){rep.del.push({k,item:l});return;}                   // lo borró el otro
+      if(!base||!inBase){final.set(k,l);return;}
+      if(bh===lh){rep.del.push({k,item:l});return;}
       conflicts.push({k,l,r:null,kind:'edité-yo/borró-él'});return;
     }
     if(!has(l)&&has(r)){
-      if(!base||!inBase){final.set(k,r);rep.add.push({k,item:r});return;} // lo añadió el otro
-      if(bh===rh)return;                                              // lo borré yo, él no lo tocó
+      if(!base||!inBase){final.set(k,r);rep.add.push({k,item:r});return;}
+      if(bh===rh)return;
       conflicts.push({k,l:null,r,kind:'borré-yo/editó-él'});return;
     }
   });
@@ -10159,7 +8479,6 @@ function syncPlan(localSt,remoteSt,base,stale){
   parts.forEach(p=>{tot.add+=p.rep.add.length;tot.del+=p.rep.del.length;tot.upd+=p.rep.upd.length;tot.conf+=p.conflicts.length;});
   return {parts,tot,firstTime:!base,stale:!!stale};
 }
-// prefer: 'local' | 'remote' — qué lado gana en los choques
 function syncBuild(plan,prefer){
   const st=syncNormalize(syncLocalState());
   plan.parts.forEach(p=>{
@@ -10167,21 +8486,14 @@ function syncBuild(plan,prefer){
     p.conflicts.forEach(c=>{
       const win=prefer==='remote'?c.r:c.l;
       if(win!==null&&win!==undefined)m.set(c.k,win);
-      else m.delete(c.k);   // el lado ganador lo tenía borrado
+      else m.delete(c.k);
     });
     p.ns.set(st,[...m.values()]);
   });
   return st;
 }
-
-// ─── Archivo de sincronía ────────────────────────────────────────────
-// Mismo formato que tu copia de seguridad, más un contador que crece en cada
-// fusión. Si abres un archivo con un contador MENOR que el de tu última
-// sincronía, es más viejo que lo que ya tienes: se avisa y se pasa a modo unión
-// (no se borra nada), porque sus ausencias no significan "borrado".
 const SYNC_FILENAME='patrimonio_sync.json';
 let _syncPending=null, _syncLastMerged=null, _syncHandle=null;
-
 function syncFileObj(st,seq){
   const s=syncNormalize(st);
   return {_app:'DisfrutaLaVida-Patrimonio',_version:37,_exported:new Date().toISOString(),
@@ -10190,8 +8502,6 @@ function syncFileObj(st,seq){
     balanceLog:s.balanceLog,incomeLog:s.incomeLog,expenseLog:s.expenseLog,
     brokerFlows:s.brokerFlows,reembolsos:s.reembolsos};
 }
-// ─ Acceso directo al archivo (Chrome/Edge en escritorio). Safari e iOS no lo
-//   tienen, así que allí se usa selector de archivo + descarga.
 function fsSupported(){return typeof window.showOpenFilePicker==='function';}
 function idbHandle(mode,val,key){
   key=key||'file';
@@ -10237,8 +8547,6 @@ function syncForgetHandle(){
   toast('Archivo olvidado: la próxima vez te lo vuelvo a preguntar');
   renderSyncPanel();
 }
-
-// ─── Arranque: leer el archivo del otro dispositivo ──────────────────
 async function syncStart(){
   if(fsSupported()){
     let h=await syncEnsureHandle(false);
@@ -10262,15 +8570,11 @@ function syncReadText(txt,fname){
   const base=loadSyncBase();
   const meta={seq:(data._sync&&data._sync.seq)||0,origin:(data._sync&&data._sync.origin)||null,
     at:(data._sync&&data._sync.at)||data._exported||null,fname:fname||'archivo'};
-  // La base se conserva aunque el archivo sea viejo: es justo lo que permite
-  // saber qué borramos nosotros y por tanto no dejar que vuelva.
   const stale=!!(base&&meta.seq<(base.seq||0));
   const plan=syncPlan(syncLocalState(),data,base,stale);
   _syncPending={plan,meta,baseSeq:base?(base.seq||0):0,stale,hadBase:!!base,remote:data};
   showSyncReport();
 }
-
-// ─── Informe ─────────────────────────────────────────────────────────
 function showModalWide(title,html){
   showModal(title,html);
   const box=document.querySelector('#dlv-modal>div');
@@ -10317,7 +8621,6 @@ function showSyncReport(){
   if(!t.add&&!t.upd&&!t.del&&!t.conf){
     h+='<div style="font-size:12.5px;color:var(--teal);font-weight:600;margin-bottom:.6rem">Los dos lados ya dicen lo mismo. No hay nada que fusionar.</div>';
   }
-  // detalle por colección
   const rows=p.plan.parts.filter(x=>x.rep.add.length||x.rep.upd.length||x.rep.del.length||x.conflicts.length);
   if(rows.length){
     h+='<div style="max-height:230px;overflow:auto;border:1px solid var(--border);border-radius:6px;padding:.4rem .55rem;margin-bottom:.7rem">';
@@ -10345,8 +8648,6 @@ function showSyncReport(){
     '<button class="btn-sm" onclick="syncCommit()" style="font-size:12px;background:var(--navy);color:#fff;border-color:var(--navy)">Fusionar</button></div>';
   showModalWide('🔄 Sincronizar con el otro dispositivo',h);
 }
-
-// ─── Aplicar ─────────────────────────────────────────────────────────
 function syncCommit(){
   const p=_syncPending; if(!p){toast('No hay nada que sincronizar');return;}
   const sel=document.querySelector('input[name="syncpref"]:checked');
@@ -10356,7 +8657,6 @@ function syncCommit(){
   cfg=st.cfg;
   if(!cfg.gastos_fijos||!cfg.gastos_fijos.length)cfg.gastos_fijos=[...DEF_GASTOS_FIJOS];
   if(!cfg.brokers)cfg.brokers=[];
-  // quitar de las etiquetas las categorías propias que ya no existan
   Object.keys(CAT_LABELS).forEach(k=>{if(k.startsWith('c_')&&!(cfg.customCats&&cfg.customCats[k]))delete CAT_LABELS[k];});
   if(cfg.customCats)Object.assign(CAT_LABELS,cfg.customCats);
   records=st.records; transactions=st.transactions;
@@ -10385,8 +8685,6 @@ function syncCommit(){
   showModalWide('✅ Sincronizado',h);
   toast('✅ Sincronizado · recuerda guardar el archivo fusionado');
 }
-
-// ─── Escribir el archivo fusionado de vuelta ─────────────────────────
 async function syncSaveMerged(){
   const m=_syncLastMerged;
   if(!m){toast('No hay nada fusionado que guardar');return;}
@@ -10414,7 +8712,6 @@ async function syncSaveMerged(){
       return;
     }catch(e){fallo('nh',e)}
   }
-  // Safari / iPad: descarga normal
   const blob=new Blob([txt],{type:'application/json'});
   const url=URL.createObjectURL(blob);
   const a=document.createElement('a');
@@ -10425,8 +8722,6 @@ async function syncSaveMerged(){
   renderSyncPanel();
   toast('💾 Descargado '+SYNC_FILENAME+' — muévelo a iCloud sustituyendo el anterior');
 }
-
-// ─── Panel ───────────────────────────────────────────────────────────
 function renderSyncPanel(){
   const el=document.getElementById('sync-body'); if(!el)return;
   const b=loadSyncBase();
@@ -10451,19 +8746,6 @@ function renderSyncPanel(){
     '</div>';
   el.innerHTML=h;
 }
-
-
-// ════════════════════════════════════════════
-// v97 · IMPORTACIÓN DE DEGIRO: por ISIN, con vista previa y de un clic
-// ════════════════════════════════════════════
-// La versión anterior emparejaba por NOMBRE aproximado y, si no encontraba,
-// creaba una acción nueva en silencio. Un cambio de denominación en DEGIRO
-// bastaba para duplicar una posición e inflar el patrimonio sin avisar.
-// Ahora manda el ISIN, que no cambia aunque cambie el símbolo o el nombre
-// (Claranova pasó de CLA a ALCLA en febrero y su ISIN siguió igual), y nada
-// se escribe hasta que ves exactamente qué va a pasar.
-
-// Cabeceras del Portfolio.csv en los idiomas en que DEGIRO lo exporta
 const DG_COLS={
   prod:[/^producto$/i,/^product$/i,/^produkt$/i,/^produit$/i,/^prodotto$/i],
   isin:[/symbol\s*\/?\s*isin/i,/^isin$/i,/^s[ií]mbolo/i],
@@ -10476,8 +8758,6 @@ function dgNum(s){
   if(typeof s==='number')return isFinite(s)?s:null;
   s=String(s).trim().replace(/[€$£\s\u00a0]/g,'');
   if(!s)return null;
-  // "1.234,56" o "1234,56" (europeo) frente a "1,234.56" (anglosajón): manda
-  // el último separador, que es el de los decimales
   if(s.lastIndexOf(',')>s.lastIndexOf('.')) s=s.replace(/\./g,'').replace(',','.');
   else s=s.replace(/,/g,'');
   const v=parseFloat(s);
@@ -10485,7 +8765,6 @@ function dgNum(s){
 }
 function dgRows(text){
   text=String(text||'').replace(/^﻿/,'');
-  // el separador puede ser coma o punto y coma según la exportación
   const head=text.split(/\r?\n/)[0]||'';
   const delim=(head.split(';').length>head.split(',').length)?';':',';
   const rows=[];let f=[],cur='',q=false;
@@ -10508,9 +8787,6 @@ function degiroParse(text){
   const ci={prod:find(DG_COLS.prod),isin:find(DG_COLS.isin),qty:find(DG_COLS.qty),eur:find(DG_COLS.eur)};
   const porCabecera=ci.prod>=0&&ci.eur>=0;
   if(!porCabecera){
-    // Sin cabecera reconocible: posiciones históricas de DEGIRO, y el importe
-    // es la última columna con número (nunca un índice fijo, que era el fallo
-    // de antes en cuanto el CSV traía una coma de más al final).
     ci.prod=0; ci.isin=1; ci.qty=2; ci.eur=-1;
   }
   const out=[];
@@ -10521,7 +8797,6 @@ function degiroParse(text){
     if(ci.eur>=0) eur=dgNum(r[ci.eur]);
     else { for(let k=r.length-1;k>=1;k--){const v=dgNum(r[k]); if(v!==null){eur=v;break;}} }
     if(eur==null)return;
-    // v174 · la moneda, el importe en ella y el precio, si vienen
     let mon=null, loc=null; for(let k=0;k<r.length;k++){ const c=String(r[k]||'').trim(), m=/^(USD|GBP|GBX|CHF|SEK|NOK|DKK|CAD|EUR)(?:\s+([-\d.,]+))?$/i.exec(c); if(m){ mon=m[1].toUpperCase(); loc=m[2]?dgNum(m[2]):dgNum(r[k+1]); break; } }
     const ipx=head.findIndex(h=>/^(precio|closing|price|prijs|koers|kurs|cours|prezzo)/i.test(h));
     out.push({prod,
@@ -10532,32 +8807,11 @@ function degiroParse(text){
   if(!out.length) return {err:'No se reconoció ninguna posición dentro del archivo.'};
   return {rows:out,porCabecera,head};
 }
-
-// ════════════════════════════════════════════════════════════════════
-// v142 · XTB: EL MISMO BOTÓN, OTRO FORMATO
-// ════════════════════════════════════════════════════════════════════
-// DEGIRO da un CSV con una fila por posición. XTB da un .zip que dentro
-// lleva un .xlsx con TRES hojas: posiciones abiertas, posiciones cerradas
-// y operaciones de caja. No se parecen en nada, así que el importador
-// reconoce el archivo por dentro y decide él solo con cuál de los dos
-// lectores tiene que ir. Para ti es el mismo botón.
-//
-// Y hay una trampa que conviene tener presente: XTB NO da el saldo de la
-// cuenta en ninguna casilla. Lo único que da son los movimientos de caja
-// del periodo que hayas pedido. Sumarlos da el saldo SOLO si el extracto
-// arranca en la apertura de la cuenta; si pides el último mes, la suma es
-// lo que ha entrado y salido ese mes, no lo que tienes. Por eso el importe
-// sale escrito en la vista previa y se puede corregir a mano antes de
-// aplicar nada.
 const XTB_MARCA=/account\s*number|cash\s*operations|open\s*positions|closed\s*positions/i;
 function xtbNum(v){
   if(typeof v==='number')return isFinite(v)?v:null;
   return dgNum(v);
 }
-// Las fechas de XTB salen como fecha de Excel (SheetJS ya las convierte a
-// Date). Se pasan a texto con la hora LOCAL, no en UTC: "22:00 del día 8"
-// en UTC es el día 9 aquí, y una valoración fechada un día después se
-// colaría por delante de saldos que sí son de ese día.
 function xtbISO(v){
   const p2=x=>String(x).padStart(2,'0');
   if(v instanceof Date&&!isNaN(v))return v.getFullYear()+'-'+p2(v.getMonth()+1)+'-'+p2(v.getDate());
@@ -10569,9 +8823,6 @@ function xtbISO(v){
     return d.getUTCFullYear()+'-'+p2(d.getUTCMonth()+1)+'-'+p2(d.getUTCDate()); }
   return null;
 }
-// v167 · Lo mismo pero con la hora, en milisegundos: hace falta para saber si
-// una posición se abrió antes de que empiece el extracto y para ordenar los
-// movimientos de un mismo día (el ingreso va antes que la compra que paga).
 function xtbMs(v){
   if(v instanceof Date&&!isNaN(v))return v.getTime();
   const s=String(v==null?'':v).trim(); if(!s)return null;
@@ -10579,12 +8830,9 @@ function xtbMs(v){
   if(isFinite(n)&&n>20000&&n<80000)return Math.round((n-25569)*86400000);
   const t=Date.parse(s.replace(' ','T')); return isNaN(t)?null:t;
 }
-// El .xlsx es un zip; el archivo que descargas de XTB es OTRO zip con el
-// .xlsx dentro. Se prueba primero como Excel y, si no lo es, se abre como
-// zip y se busca la hoja de cálculo que lleve dentro.
 function xtbLibro(buf){
   if(typeof XLSX==='undefined')throw new Error('no se pudo cargar el lector de Excel');
-  const callado=console.error; console.error=function(){};   // el lector de zip habla de más
+  const callado=console.error; console.error=function(){};
   try{
     try{ return XLSX.read(buf,{type:'array',cellDates:true}); }catch(e){fallo('return',e)}
     const cfb=XLSX.CFB.read(buf,{type:'array'});
@@ -10597,8 +8845,6 @@ function xtbFilas(wb,nombre){
   const s=wb.Sheets[nombre];
   return s?XLSX.utils.sheet_to_json(s,{header:1,raw:true,defval:''}):[];
 }
-// La hoja se busca por su nombre y, si XTB lo hubiera traducido, por el
-// rótulo que lleva escrito en sus primeras filas.
 function xtbHoja(wb,rx){
   const n=(wb.SheetNames||[]).find(x=>rx.test(x));
   if(n)return xtbFilas(wb,n);
@@ -10608,8 +8854,6 @@ function xtbHoja(wb,rx){
   }
   return null;
 }
-// La cabecera no está en la fila 1: encima van el número de cuenta y las
-// fechas del informe. Se localiza por las columnas que tiene que tener.
 function xtbCab(A,claves){
   for(let i=0;i<(A||[]).length;i++){
     const row=(A[i]||[]).map(c=>String(c||'').trim());
@@ -10618,14 +8862,12 @@ function xtbCab(A,claves){
   return -1;
 }
 function xtbCol(row,rx){ return (row||[]).findIndex(c=>rx.test(String(c||'').trim())); }
-// El valor de una etiqueta de las de arriba ("Date to (UTC)" → la celda de al lado)
 function xtbEtiqueta(A,rx){
   for(const r of (A||[])){
     if(rx.test(String((r||[])[0]||'')))return (r||[])[1];
   }
   return null;
 }
-
 function xtbParse(buf){
   let wb;
   try{ wb=xtbLibro(buf); }catch(e){ return {err:'No pude abrir el archivo: '+(e&&e.message||e)}; }
@@ -10633,13 +8875,6 @@ function xtbParse(buf){
   const caja    =xtbHoja(wb,/cash\s*operations|operaciones\s*de\s*(caja|efectivo)/i);
   const cerradas=xtbHoja(wb,/closed\s*positions|posiciones\s*cerradas/i);
   if(!abiertas&&!caja)return {err:'No parece un extracto de XTB: no encuentro ni «Open Positions» ni «Cash Operations».'};
-
-  // ─── Posiciones abiertas ───
-  // XTB escribe CADA posición dos veces: una fila resumen con el nombre del
-  // instrumento y, debajo, una fila por cada posición abierta cuyo «nombre» es
-  // el número de posición (una fila de solo cifras). Cogerlas todas contaba la acción dos
-  // veces y creaba una posición fantasma llamada como el número. Manda la fila
-  // resumen; las de número solo se usan si no hubiera resumen.
   const rows=[]; const crudas=[]; const abiertasEn=[]; const nombreTick={};
   if(abiertas){
     const hi=xtbCab(abiertas,[/instrument|posici/i,/^value$|^valor$/i,/^volume$|^volumen$/i]);
@@ -10654,8 +8889,6 @@ function xtbParse(buf){
         const prod=String(r[ci.prod]||'').trim();
         if(!prod)continue;
         if(/^(note|nota|total|totales)$/i.test(prod))continue;
-        // v167 · las filas de cada posición traen su hora de apertura; el nombre,
-        // la fila resumen de encima
         const tk=ci.tick>=0?String(r[ci.tick]||'').trim().toUpperCase():'';
         if(!/^\d{5,}$/.test(prod)&&tk)nombreTick[tk]=prod;
         const ab=ci.abre>=0?xtbMs(r[ci.abre]):null;
@@ -10670,15 +8903,13 @@ function xtbParse(buf){
     const conNombre=new Set(crudas.filter(x=>!esNum(x)).map(x=>(x.tick||x.prod).toUpperCase()));
     crudas.forEach(x=>{
       if(esNum(x)){
-        if(conNombre.has((x.tick||x.prod).toUpperCase()))return;   // ya está la fila resumen
-        x.prod=x.tick||x.prod;                                     // sin resumen, al menos el ticker
+        if(conNombre.has((x.tick||x.prod).toUpperCase()))return;
+        x.prod=x.tick||x.prod;
       }
-      if(!(x.px>0)){ const y=crudas.find(z=>esNum(z)&&z.px>0&&z.tick&&z.tick===x.tick); if(y)x.px=y.px; }   // v174
+      if(!(x.px>0)){ const y=crudas.find(z=>esNum(z)&&z.px>0&&z.tick&&z.tick===x.tick); if(y)x.px=y.px; }
       rows.push(x);
     });
   }
-
-  // ─── Operaciones de caja ───
   let cash=null; const ops=[]; let nDep=0,nRet=0;
   if(caja){
     const hi=xtbCab(caja,[/^type$|^tipo$/i,/^amount$|^importe$/i,/^time$|^fecha$|^hora$/i]);
@@ -10693,7 +8924,7 @@ function xtbParse(buf){
         const r=caja[i]||[];
         const tipo=String(r[ci.type]||'').trim();
         if(!tipo)continue;
-        if(/^(total|totales|suma)$/i.test(tipo))continue;      // la fila de la suma no se suma otra vez
+        if(/^(total|totales|suma)$/i.test(tipo))continue;
         const amt=xtbNum(r[ci.amt]);
         if(amt==null)continue;
         cash+=amt;
@@ -10710,11 +8941,8 @@ function xtbParse(buf){
       cash=Math.round(cash*100)/100;
     }
   }
-
   const opsBolsa=xtbOperaciones(ops);
   const rentas=xtbRentas(ops);
-
-  // ─── Fechas del informe ───
   const gen  =xtbISO(xtbEtiqueta(abiertas,/data\s*as\s*of|generad/i));
   const hasta=xtbISO(xtbEtiqueta(caja||abiertas,/date\s*to|hasta/i));
   const desde=xtbISO(xtbEtiqueta(caja||abiertas,/date\s*from|desde/i));
@@ -10739,21 +8967,10 @@ function xtbParse(buf){
       }
     }
   }
-  // v167 · posiciones (abiertas o cerradas en el periodo) que se abrieron antes
-  // de la fecha de inicio: su compra no está en el archivo
   const posAntes=desdeT==null?[]:abiertasEn.concat(cerradasEn).filter(p=>p.t<desdeT);
   return {rows,porCabecera:true,head:[],fuente:'xtb',
           cash,cashOps:ops,ops:opsBolsa,rentas,nDep,nRet,desde,desdeT,hasta,fecha,cuenta,nCerr,posAntes};
 }
-
-// ── v169 · Intereses y dividendos de XTB, con lo que se retuvo ──────
-// XTB apunta cada cosa por separado en la hoja de caja: el interés de la
-// liquidez («Free funds interest») y su retención («Free funds interest tax»),
-// el dividendo («DIVIDENT» o «Dividend») y lo que se quedó el país de la
-// empresa («Withholding tax», «… WHT 15%»). Aquí se juntan en un apunte por
-// cobro, con el bruto, lo retenido y lo que de verdad llegó. Antes no entraban
-// en ninguna parte: ni en lo que cobras ni en la previsión de la renta.
-// Retención española: la del 19 %, o la de una empresa española.
 function _retEsp(o,clave){
   const p=/(\d+(?:[.,]\d+)?)\s*%/.exec(String(o&&o.com||''));
   if(p)return Math.abs(parseFloat(p[1].replace(',','.'))-19)<0.01;
@@ -10764,7 +8981,7 @@ function xtbRentas(ops){
   (ops||[]).forEach(o=>{
     if(!o||!o.fecha||!isFinite(o.amount))return;
     const t=String(o.tipo||''), c=String(o.com||'');
-    if(/\bftt\b|transaction\s*tax|stamp\s*duty/i.test(t+' '+c))return;   // impuestos de la compra, no del cobro
+    if(/\bftt\b|transaction\s*tax|stamp\s*duty/i.test(t+' '+c))return;
     const esInt=/interest|inter[eé]s/i.test(t);
     const esImp=/\btax\b|impuesto|retenci|withholding|\bwht\b/i.test(t)||/\bWHT\b|withholding/i.test(c);
     if(esInt&&esImp){ impInt.push(o); return; }
@@ -10796,11 +9013,6 @@ function xtbRentas(ops){
       desc:x.cat==='rend'?('Intereses XTB '+per(x.o)):('Dividendo '+(nom||'XTB'))};
   });
 }
-// ── v169 · Registrar intereses y dividendos de un bróker como ingresos ──
-// Cada apunte lleva lo que llegó (amt), el bruto, la retención española (ret)
-// y la del país de la empresa (retExt). Reimportar no duplica: la clave 'ext'
-// es la del propio bróker, y si ya lo apuntaste a mano (mismo importe, tres
-// días arriba o abajo) tampoco entra.
 function rentasAplicar(lista,fuente){
   let n=0,bruto=0,ret=0,retExt=0;
   const r2=v=>Math.round(v*100)/100;
@@ -10828,15 +9040,7 @@ function rentasAplicar(lista,fuente){
   });
   return {n,bruto:r2(bruto),ret:r2(ret),retExt:r2(retExt)};
 }
-
-// ── Las compras y ventas, que XTB mete en la misma hoja de caja ────
-// No hay un archivo aparte como en DEGIRO: la compra de una acción aparece
-// como un apunte de caja negativo cuyo comentario dice lo que se compró
-// ("OPEN BUY 10/10.5 @ 20.00"). De ahí salen títulos y precio.
-// Una misma compra puede venir partida en dos apuntes —los títulos enteros
-// por un lado y la fracción por otro—, así que se agrupan por número de
-// posición: 10 acciones + 0,5 acciones son UNA compra de 10,5.
-const XTB_OPRX=/(OPEN|CLOSE)\s+(BUY|SELL)\s+(?:[A-Za-z][A-Za-z0-9.\-]*\s+)?([\d.,]+)(?:\s*\/\s*([\d.,]+))?\s*@\s*([\d.,]+)/i;   // v165 · desde octubre de 2026 XTB mete el ticker: «OPEN BUY ABC.US 10/10.5 @ 20.00»
+const XTB_OPRX=/(OPEN|CLOSE)\s+(BUY|SELL)\s+(?:[A-Za-z][A-Za-z0-9.\-]*\s+)?([\d.,]+)(?:\s*\/\s*([\d.,]+))?\s*@\s*([\d.,]+)/i;
 function xtbOperaciones(ops){
   const g={}, comis={};
   (ops||[]).forEach(o=>{
@@ -10860,10 +9064,6 @@ function xtbOperaciones(ops){
                    x.precio=x.valEUR/x.n; });
   return out.sort((a,b)=>a.date.localeCompare(b.date));
 }
-// Se AÑADEN, nunca se sustituyen: con dos brókers a la vez, borrar y rehacer
-// las operaciones de una acción (como hace el importador de DEGIRO) se llevaría
-// por delante las del otro. La clave del apunte es la de XTB, así que reimportar
-// el mismo extracto —o uno más largo— no duplica nada.
 function xtbAplicarOps(lista){
   let creadas=0,acciones=0;
   (lista||[]).slice().sort((a,b)=>a.date.localeCompare(b.date)).forEach((o,k)=>{
@@ -10882,7 +9082,7 @@ function xtbAplicarOps(lista){
     transactions.push({id:'tx_xtb_'+Date.now().toString(36)+'_'+k,
       stockId:s.id,stockName:s.name,name:s.name,type:o.tipo,date:o.date,
       shares:Math.round(o.n*1e6)/1e6,
-      price:Math.round((o.valEUR/o.n)*1e6)/1e6,      // por título y ya en euros
+      price:Math.round((o.valEUR/o.n)*1e6)/1e6,
       costs:Math.round((o.costes||0)*100)/100,
       total:Math.round(o.valEUR*100)/100,
       year:parseInt(String(o.date).slice(0,4)),
@@ -10892,7 +9092,6 @@ function xtbAplicarOps(lista){
   if(creadas){ try{recomputeAllStockGains();}catch(e){console.warn('fifo',e);} }
   return {creadas,acciones};
 }
-
 const DG_CASH=/^cash|efectivo|liquidez|geldkonto|compte esp|cash\s*&\s*cash/i;
 function dgLatestBal(stockId){
   return balUltimo('stock',stockId);
@@ -10904,13 +9103,11 @@ function degiroPlan(parsed,date){
                           if(s.tick) byTick[String(s.tick).toUpperCase()]=s; });
   const vistos=new Set();
   const upd=[],nuevas=[],qtyDiff=[];
-  // XTB no marca el efectivo como una fila más: viene calculado aparte
   let cash=(parsed.cash!=null&&isFinite(parsed.cash))?Number(parsed.cash):null;
   parsed.rows.forEach(r=>{
     if(DG_CASH.test(r.prod)){ cash=(cash||0)+r.eur; return; }
     let stk=null,how='';
     if(r.isin&&byIsin[r.isin]){ stk=byIsin[r.isin]; how='ISIN'; }
-    // XTB no da ISIN: su clave estable es el ticker (p. ej. AIR.FR)
     if(!stk&&r.tick&&byTick[String(r.tick).toUpperCase()]){ stk=byTick[String(r.tick).toUpperCase()]; how='ticker'; }
     if(!stk){
       const pn=_pfNorm(r.prod);
@@ -10926,15 +9123,12 @@ function degiroPlan(parsed,date){
     const mias=agg[stk.id]?agg[stk.id].totalShares:0;
     if(r.qty!=null&&Math.abs(r.qty-mias)>0.01) qtyDiff.push({stk,degiro:r.qty,mias});
   });
-  // posiciones abiertas tuyas que el CSV no menciona
   const faltan=cfg.stocks.filter(s=>{
     const a=agg[s.id];
     return a&&a.totalShares>0.0001&&!vistos.has(s.id)&&!soldStocks.has(s.id);
   });
   return {upd,nuevas,qtyDiff,faltan,cash,date,porCabecera:parsed.porCabecera};
 }
-
-// ─── Archivo recordado: un clic en lugar de rebuscar en Descargas ────
 let _dgHandle=null;
 async function degiroHandle(forzarElegir){
   if(!fsSupported())return null;
@@ -10960,7 +9154,6 @@ async function degiroHandle(forzarElegir){
   }catch(e){return null;}
 }
 function degiroForget(){ _dgHandle=null; idbHandle('put',null,'degiro'); toast('Archivo olvidado'); renderDegiroPanel(); }
-
 async function degiroStart(forzarElegir){
   if(fsSupported()){
     let h=await degiroHandle(!!forzarElegir);
@@ -10972,16 +9165,12 @@ async function degiroStart(forzarElegir){
     }catch(e){toast('No se pudo leer: '+e.message);}
     return;
   }
-  // v136 · El selector duplicado que vivía junto al botón del extracto se
-  // retiró; el bueno es el de la ficha de acciones.
   const _i=document.getElementById('degiro-file')||document.getElementById('degiro-pf-file');
   if(_i)_i.click(); else toast('No encuentro el selector de archivo de DEGIRO');
 }
 function handleDegiroPortfolio(ev){
   const f=(ev.target.files||[])[0]; ev.target.value='';
   if(!f)return;
-  // v165 · XTB da un .zip con el Excel dentro. El lector de Excel lo abría en el
-  // ordenador pero no siempre en el iPad: ahora lo abre el propio navegador.
   (async()=>{
     let buf=new Uint8Array(await f.arrayBuffer());
     try{ const dentro=await zipNativo(buf); if(dentro)buf=dentro; }catch(e){fallo('dentro',e)}
@@ -11007,13 +9196,10 @@ async function zipNativo(buf){
     return new Uint8Array(await new Response(new Blob([datos]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer());
   return null;
 }
-// v142 · El bróker se reconoce por los primeros bytes, no por la extensión:
-// un .xlsx y el .zip de XTB empiezan igual ("PK"), y el CSV de DEGIRO es
-// texto plano. Así el mismo botón vale para los dos y no hay que acertar.
 function brokerFile(buf,fname,mtime){
   try{
-    const zip=buf[0]===0x50&&buf[1]===0x4B;                                  // PK: xlsx o zip
-    const ole=buf[0]===0xD0&&buf[1]===0xCF&&buf[2]===0x11&&buf[3]===0xE0;    // .xls antiguo
+    const zip=buf[0]===0x50&&buf[1]===0x4B;
+    const ole=buf[0]===0xD0&&buf[1]===0xCF&&buf[2]===0x11&&buf[3]===0xE0;
     if(zip||ole) brokerRead(xtbParse(buf),fname,mtime,'xtb');
     else         brokerRead(degiroParse(bankTexto(buf)),fname,mtime,'degiro');
   }catch(err){
@@ -11030,29 +9216,13 @@ function brokerRead(parsed,fname,mtime,fuente){
         : 'De DEGIRO tiene que ser el Portfolio.csv que exporta desde Cartera.'));
     return;
   }
-  // la fecha por defecto es la del archivo, no la de hoy: si exportaste el
-  // viernes y lo importas el domingo, el saldo es del viernes
   let d=todayISO();
   if(mtime){ const t=new Date(mtime); if(!isNaN(t)) d=t.getFullYear()+'-'+String(t.getMonth()+1).padStart(2,'0')+'-'+String(t.getDate()).padStart(2,'0'); }
-  // XTB fecha el informe por dentro, y eso manda sobre la fecha del archivo
   if(parsed.fecha) d=parsed.fecha;
   _dgPending={parsed,fuente:fuente||'degiro',
     fname:fname||(fuente==='xtb'?'extracto XTB':'Portfolio.csv'),date:d};
   showDegiroPreview();
 }
-// v167 · La liquidez de XTB sale SOLO del archivo, sin mirar saldos de antes.
-// XTB no escribe el saldo en ninguna casilla: el efectivo es la suma de todas
-// las operaciones de caja, siempre que el extracto empiece cuando abriste la
-// cuenta. Eso se comprueba con el propio archivo, de dos maneras:
-//   · si alguna posición se abrió antes de la fecha de inicio, su compra no
-//     está en el archivo, y tampoco el dinero que la pagó;
-//   · si, ordenando los movimientos por hora, el saldo quedara en negativo en
-//     algún momento, es que ya había dinero antes que no aparece.
-// En los dos casos la suma no es tu saldo: no se propone cifra, se explica por
-// qué y cómo descargarlo para que salga exacta.
-// Antes se encadenaba con el último saldo guardado anterior al extracto, y si
-// entre ese saldo y el inicio había compras que el archivo no trae, salía mal:
-// con el extracto del 16/9 al 17/10 daba X € en vez de Y €.
 function xtbEfectivo(P){
   const X=(P&&P.parsed)||{};
   const suma=(X.cash!=null&&isFinite(X.cash))?Number(X.cash):null;
@@ -11066,7 +9236,6 @@ function xtbEfectivo(P){
   if(min<-0.01)return {cash:null,modo:'parcial',motivo:'negativo',suma};
   return {cash:Math.round(suma*100)/100,modo:'completo'};
 }
-// Por qué un extracto no basta para saber el saldo, en una frase
 function xtbEfectivoMotivo(efe,X){
   if(!efe||efe.modo!=='parcial')return '';
   const suma=' La suma de sus operaciones ('+fmt2(efe.suma||0)+'€) no es tu saldo.';
@@ -11078,7 +9247,7 @@ function xtbEfectivoMotivo(efe,X){
 function degiroSetBroker(v){
   if(!_dgPending)return;
   _dgPending.brokerSel=v;
-  if(!_dgPending.cashManual)_dgPending.cash=undefined;   // se recalcula para el bróker elegido
+  if(!_dgPending.cashManual)_dgPending.cash=undefined;
   showDegiroPreview();
 }
 function degiroSetCash(v){
@@ -11087,9 +9256,6 @@ function degiroSetCash(v){
   const t=String(v||'').trim();
   _dgPending.cash=t===''?null:(dgNum(t));
 }
-// El bróker no se adivina a solas: se propone el que encaja con el archivo
-// y se enseña en un desplegable, porque meter la liquidez de XTB en la
-// ficha de DEGIRO es exactamente el tipo de error que no se ve luego.
 function brokerSugerido(fuente){
   const B=cfg.brokers||[];
   const rx=fuente==='xtb'?/xtb/i:/degiro/i;
@@ -11097,7 +9263,6 @@ function brokerSugerido(fuente){
 }
 function brokerNombreFuente(fuente){ return fuente==='xtb'?'XTB':'DEGIRO'; }
 function degiroSetDate(v){ if(_dgPending){_dgPending.date=v; showDegiroPreview();} }
-
 function showDegiroPreview(){
   const P=_dgPending; if(!P)return;
   const plan=degiroPlan(P.parsed,P.date);
@@ -11126,7 +9291,6 @@ function showDegiroPreview(){
      .map(([l,v,c])=>'<div style="background:var(--surface2);border-radius:6px;padding:.45rem .5rem;text-align:center">'+
        '<div style="font-size:14px;font-weight:700;color:'+c+'">'+v+'</div>'+
        '<div style="font-size:9.5px;text-transform:uppercase;letter-spacing:.04em;color:var(--muted)">'+l+'</div></div>').join('')+'</div>';
-
   if(plan.qtyDiff.length){
     h+='<div style="background:#FFF6E0;border:1px solid #E8C97A;border-radius:6px;padding:.5rem .6rem;font-size:11.5px;color:var(--amber);margin-bottom:.6rem">'+
       '<strong>El número de acciones no cuadra</strong> con tus operaciones registradas. El valor se actualizará igual, pero revisa si falta anotar alguna compra o venta:<ul style="margin:.3rem 0 0 1rem">'+
@@ -11154,7 +9318,6 @@ function showDegiroPreview(){
     });
     h+='</tbody></table></div>';
   }
-  // ─── Efectivo y a qué bróker va ───────────────────────────────────
   const B=cfg.brokers||[];
   if(P.brokerSel===undefined){
     const sug=brokerSugerido(P.fuente);
@@ -11193,7 +9356,6 @@ function showDegiroPreview(){
         (P.parsed.nRet?' y '+P.parsed.nRet+' retirada(s)':'')+' como aportaciones al bróker'+
         ' <span style="color:var(--faint)">(no se duplican si vuelves a importar)</span></label>';
     }
-    // v169 · intereses y dividendos, con su retención
     const ren=(P.parsed.rentas||[]).filter(x=>!incomeLog.some(e=>e.ext===x.ext));
     if(ren.length){
       const nI=ren.filter(x=>x.cat==='rend').length, nD=ren.length-nI;
@@ -11211,7 +9373,6 @@ function showDegiroPreview(){
     }
   }
   h+='</div>';
-  // ─── Compras y ventas que trae el propio extracto (solo XTB) ──────
   const opsX=esXtb?(P.parsed.ops||[]):[];
   if(opsX.length){
     const yaEstan=opsX.filter(o=>transactions.some(t=>t.ext===o.orden));
@@ -11252,19 +9413,14 @@ function showDegiroPreview(){
     '<button class="btn-sm" onclick="degiroCommit()" style="font-size:12px;background:var(--navy);color:#fff;border-color:var(--navy)">Aplicar</button></div>';
   showModalWide('📥 Posiciones de '+brokerNombreFuente(P.fuente),h);
 }
-
 function degiroCommit(){
   const P=_dgPending; if(!P||!P.plan){toast('Nada que aplicar');return;}
   const date=P.date;
-  // las casillas se leen por NOMBRE, no por posición: si al registrar las
-  // operaciones se crea la acción, la lista de "no las reconozco" cambia
   const crearNombres=new Set(P.plan.nuevas.filter((r,i)=>document.getElementById('dg-new-'+i)?.checked).map(r=>r.prod));
   const opsX=(P.fuente==='xtb'?(P.parsed.ops||[]):[]);
   const hacerOps=opsX.length&&document.getElementById('dg-ops')?.checked;
   if(!guardedAction('importar posiciones de '+brokerNombreFuente(P.fuente)+' de '+date))return;
   let act=0,nue=0,isins=0,ticks=0,nOps=0,nAccOps=0;
-  // el bróker se resuelve aquí arriba porque de él depende dónde va cada
-  // valoración, no solo la liquidez
   let bk=null, flujos=0;
   {
     const sel=(P.brokerSel===undefined?'':P.brokerSel);
@@ -11273,13 +9429,9 @@ function degiroCommit(){
       cfg.brokers=cfg.brokers||[]; cfg.brokers.push(bk);
     } else if(sel){ bk=(cfg.brokers||[]).find(b=>b.id===sel)||null; }
   }
-  // Primero las compras y ventas: crean la acción, y así la valoración de la
-  // hoja de posiciones abiertas ya tiene con qué emparejarse.
   if(hacerOps){ const r=xtbAplicarOps(opsX); nOps=r.creadas; nAccOps=r.acciones; }
   const plan=hacerOps?degiroPlan(P.parsed,date):P.plan;
   const crear=plan.nuevas.filter(r=>crearNombres.has(r.prod));
-  // v149 · la valoración se guarda por bróker: dos carteras del mismo día ya no
-  // se pisan, se suman. El apunte se busca por (acción + fecha + bróker).
   const ponerBal=(stockId,amount)=>{
     const brk=bk?bk.id:'';
     const i=balanceLog.findIndex(b=>b.refType==='stock'&&b.refId===stockId&&b.date===date&&(b.brk||'')===brk);
@@ -11288,8 +9440,8 @@ function degiroCommit(){
       refType:'stock',refId:stockId,date,amount,src:P.fuente,brk});
   };
   plan.upd.forEach(u=>{
-    if(u.ponIsin){u.stk.isin=u.ponIsin;isins++;}   // se cura solo: la próxima ya empareja por ISIN
-    if(u.ponTick){u.stk.tick=u.ponTick;ticks++;}   // en XTB el que no falla es el ticker
+    if(u.ponIsin){u.stk.isin=u.ponIsin;isins++;}
+    if(u.ponTick){u.stk.tick=u.ponTick;ticks++;}
     ponerBal(u.stk.id,u.row.eur); act++;
   });
   crear.forEach(r=>{
@@ -11298,8 +9450,7 @@ function degiroCommit(){
     if(r.tick)stk.tick=r.tick;
     cfg.stocks.push(stk); ponerBal(stk.id,r.eur); nue++;
   });
-  try{ aprendePrecios(plan.upd,date,bk?bk.id:''); }catch(e){fallo('precios',e)}   // v174
-  // ─── Liquidez: al bróker que hayas elegido, no siempre al primero ──
+  try{ aprendePrecios(plan.upd,date,bk?bk.id:''); }catch(e){fallo('precios',e)}
   const efectivo=(P.cash!=null&&isFinite(P.cash))?Math.round(P.cash*100)/100:null;
   if(bk&&efectivo!=null){
     const i=balanceLog.findIndex(b=>b.refType==='broker'&&b.refId===bk.id&&b.date===date);
@@ -11307,9 +9458,6 @@ function degiroCommit(){
     else balanceLog.push({id:'bal_pfbrk_'+bk.id+'_'+date.replace(/-/g,''),refType:'broker',refId:bk.id,
       date,amount:efectivo,src:P.fuente});
   }
-  // Ingresos y retiradas de XTB como aportaciones al bróker. La clave 'ext'
-  // es la del propio movimiento en XTB: reimportar el mismo extracto no los
-  // duplica, y si amplías el periodo solo entran los que faltaban.
   if(bk&&P.fuente==='xtb'&&document.getElementById('dg-flows')?.checked){
     if(typeof brokerFlows==='undefined')brokerFlows=[];
     (P.parsed.cashOps||[]).filter(o=>o.flujo&&o.fecha).forEach((o,k)=>{
@@ -11320,7 +9468,6 @@ function degiroCommit(){
       flujos++;
     });
   }
-  // v169 · intereses y dividendos de XTB, como ingresos con su retención
   let nRent=0;
   if(P.fuente==='xtb'&&document.getElementById('dg-divs')?.checked)nRent=rentasAplicar(P.parsed.rentas,'xtb').n;
   try{ALM.setItem('dlv_degiro_last',JSON.stringify({at:new Date().toISOString(),date,n:act,
@@ -11334,7 +9481,6 @@ function degiroCommit(){
     (bk&&efectivo!=null?' · '+fmt2(efectivo)+'€ en '+bk.name:'')+(flujos?' · '+flujos+' movimiento(s)':'')+
     (nRent?' · '+nRent+' interés(es) o dividendo(s)':'')+' · puedes deshacerlo');
 }
-
 function renderDegiroPanel(){
   const el=document.getElementById('degiro-body'); if(!el)return;
   let last=null;
@@ -11355,11 +9501,6 @@ function renderDegiroPanel(){
     '</div>';
   el.innerHTML=h;
 }
-
-
-// ════════════════════════════════════════════
-// v98 · ISIN de los fondos (verificados contra tu propio valor liquidativo)
-// ════════════════════════════════════════════
 function setFundIsin(id,v){
   const f=cfg.funds.find(x=>x.id===id); if(!f)return;
   const t=String(v||'').toUpperCase().replace(/\s/g,'');
@@ -11367,17 +9508,6 @@ function setFundIsin(id,v){
   if(t)f.isin=t; else delete f.isin;
   save(); renderFormLists(); toast(t?'ISIN guardado':'ISIN borrado');
 }
-// Los tres se confirmaron cuadrando el VL publicado con el que se deduce de tus
-// participaciones. Magallanes estaba mal etiquetado por partida doble: no existe
-// ningún fondo "Magallanes Internacional" (eso es la categoría) y la clase es M,
-// no C — la C real cotiza un 5,6% por encima.
-// "malos" = etiquetas que se sabe que están equivocadas. El renombrado se ata al
-// CONTENIDO, no a una marca de "ya hecho": así vuelve a corregirse si restauras
-// una copia antigua, y en cuanto le pones un nombre tuyo deja de tocarlo, porque
-// tu nombre ya no coincide con ninguno de los malos.
-// v169 · Era una corrección de una sola vez para tus tres fondos (ISIN y
-// nombre de la clase). Tus datos ya la llevan, y no tiene sentido que la lista
-// de tus fondos esté en el código público.
 const FUND_IDENT=[];
 function migrateFundIdent(){
   let n=0;
@@ -11387,46 +9517,24 @@ function migrateFundIdent(){
       if(!f)return;
       const esSuyo=m.espera.test(f.name||'')||(m.nombre&&f.name===m.nombre);
       if(!esSuyo)return;
-      // El ISIN se repone SIEMPRE que falte, sin marca de "ya migrado": restaurar
-      // una copia anterior o fusionar un archivo viejo borra el campo, y con una
-      // marca de una sola vez ya no volvía nunca. Reponer algo que falta es
-      // inofensivo, así que se comprueba en cada arranque.
       if(!f.isin){f.isin=m.isin;n++;}
-      // El nombre solo si sigue siendo una de las etiquetas equivocadas.
       if(m.nombre&&(m.malos||[]).some(rx=>rx.test(f.name||''))){f.name=m.nombre;n++;}
     });
     if(n)save();
   }catch(e){console.warn('mig fondos',e);}
   return n;
 }
-
-
-// ════════════════════════════════════════════
-// v100 · FONDOS: UNA SOLA FUENTE DE VERDAD + FICHA POR FONDO
-// ════════════════════════════════════════════
-// Hasta la v99 la gráfica de fondos leía una serie CONGELADA guardada aparte,
-// indexada además por unas claves ('azvalor') que no eran los ids de tus fondos
-// ('pp_cobas'): esa línea nunca miró tus datos. Por eso azValor aparecía por
-// debajo de 10.000€ aunque tú hubieras actualizado el precio.
-// Ahora todo sale de balanceLog (lo que tú anotas) y de las aportaciones; la
-// serie antigua se usa solo para rellenar fechas anteriores a tu primer saldo.
-
-// La serie vieja usaba otras claves; se mapean a los ids reales
-const FUND_SERIES_ALIAS={azvalor:'pp_cobas'};
 function fundSeriesLegacy(fid){
-  const S=FUND_SER();
-  if(S[fid])return S[fid];
-  for(const k of Object.keys(S)) if((FUND_SERIES_ALIAS[k]||k)===fid) return S[k];
-  return null;
+  const S=FUND_SER(); if(S[fid])return S[fid];
+  const k=Object.keys(S).filter(x=>!cfg.funds.some(f=>f.id===x)), sin=cfg.funds.filter(f=>!S[f.id]);
+  return k.length===1&&sin.length===1&&sin[0].id===fid?S[k[0]]:null;
 }
-// Valor del fondo a lo largo del tiempo: tus saldos mandan; el histórico
-// antiguo solo aporta fechas que tú no tengas.
 function fundValueSeries(fid){
   const m=new Map();
   const leg=fundSeriesLegacy(fid);
   if(leg&&leg.val) leg.val.forEach(p=>{if(p&&p[0])m.set(p[0],Number(p[1])||0);});
   balanceLog.filter(b=>b.refType==='fund'&&b.refId===fid&&b.date)
-    .forEach(b=>m.set(b.date,Number(b.amount)||0));   // el tuyo pisa al viejo
+    .forEach(b=>m.set(b.date,Number(b.amount)||0));
   return [...m.entries()].map(([date,val])=>({date,val}))
     .sort((a,b)=>a.date.localeCompare(b.date));
 }
@@ -11440,10 +9548,6 @@ function fundRange(fid,from,to){
   const C=S.length?fundContribs(fid).filter(c=>c.date>S[0].date&&c.date<=S[S.length-1].date):[];
   return {S,C};
 }
-// ─── Rentabilidad ───────────────────────────────────────────────────
-// TWR (encadenada): la del FONDO. No le afecta cuándo metiste dinero, así que
-// es la comparable con la ficha oficial. Cada aportación se imputa al principio
-// de su tramo, que es la aproximación estándar cuando no consta la hora.
 function fundTWR(fid,from,to){
   const {S,C}=fundRange(fid,from,to);
   if(S.length<2)return null;
@@ -11455,7 +9559,6 @@ function fundTWR(fid,from,to){
   }
   return ok?f-1:null;
 }
-// TIR anualizada: lo que TÚ has sacado, contando el momento de cada aportación.
 function fundTIR(fid,from,to){
   const {S,C}=fundRange(fid,from,to);
   if(S.length<2)return null;
@@ -11476,8 +9579,6 @@ function fundStats(fid,from,to){
     ganancia:v1-v0-ap, twr:fundTWR(fid,from,to), tir:fundTIR(fid,from,to),
     puntos:S.length, aportaciones:C.length, dias};
 }
-
-// ─── Fichas individuales ────────────────────────────────────────────
 const _fCharts={};
 let _fRange={}, _fMode={};
 function fundSetMode(fid,m){_fMode[fid]=m;renderFundCard(fid);}
@@ -11583,7 +9684,6 @@ function renderFundCard(fid){
       '</div>';
   }
   body.innerHTML=h;
-  // gráfica
   const S=fundRange(fid,R.from,R.to).S;
   const C=fundRange(fid,R.from,R.to).C;
   const cv=document.getElementById('fchart-'+fid);
@@ -11620,34 +9720,18 @@ function renderFundCard(fid){
            callback:v=>fmtDateFull(new Date(v).toISOString().slice(0,10))}},
         y:{grid:{color:dark?'rgba(255,255,255,.06)':'rgba(0,0,0,.06)'},
            ticks:{color:dark?'#A0AEC0':'#8A97AB',font:{size:10},
-           // con recorridos estrechos fmtK repetía "10k€" en todas las marcas
            callback:function(v){const t=this.chart.scales.y;const span=(t.max-t.min)||0;
              return (verVL?v.toFixed(span<5?2:0).replace('.',','):(span<20000?fmt(v):fmtK(v)))+'€';}}}}
     }});
   markScrollables(document.getElementById('fcard-'+fid));
 }
-
-
-// ════════════════════════════════════════════
-// v101 · HISTÓRICO DE VALOR LIQUIDATIVO
-// ════════════════════════════════════════════
-// Con el VL oficial la rentabilidad deja de ser una estimación encadenada sobre
-// tus valoraciones sueltas: pasa a ser exacta, VL final ÷ VL inicial, igual que
-// la ficha del fondo. Y la gráfica arranca en el nacimiento del fondo, no en el
-// día que entraste tú.
 function navStore(){ personal.navHistory=personal.navHistory||{}; return personal.navHistory; }
 function navOf(fid){ const h=navStore()[fid]; return (h&&h.serie)?h.serie:null; }
 function navMeta(fid){ return navStore()[fid]||null; }
-
-// Serie de VL lista para usar: la importada, prolongada con lo que se deduce de
-// tus propios saldos para los días posteriores al archivo. Así sigue al día sola.
 function navSeries(fid){
   const base=navOf(fid)||[];
   const f=cfg.funds.find(x=>x.id===fid);
   const parts=f?Number(f.parts)||0:0;
-  // Sin histórico importado NO hay serie de VL. Antes se fabricaba una
-  // dividiendo tus saldos entre tus participaciones, y eso no es el VL del
-  // fondo: es tu posición con otro nombre, y arrancaba el día que compraste.
   if(!base.length) return [];
   const m=new Map(base.map(p=>[p[0],p[1]]));
   if(parts>0){
@@ -11661,9 +9745,8 @@ function navAt(fid,fecha,serie){
   if(!S.length)return null;
   let v=null;
   for(const p of S){ if(p[0]<=fecha)v=p[1]; else break; }
-  return v!=null?v:S[0][1];   // antes del inicio: el primero
+  return v!=null?v:S[0][1];
 }
-// Rentabilidad EXACTA entre dos fechas, sin que la contaminen tus aportaciones
 function navReturn(fid,from,to){
   const S=navSeries(fid); if(S.length<2)return null;
   const d0=from||S[0][0], d1=to||S[S.length-1][0];
@@ -11673,8 +9756,6 @@ function navReturn(fid,from,to){
     anual:(function(){const y=(Date.parse(d1)-Date.parse(d0))/(365.25*864e5);
       return y>=1?Math.pow(b/a,1/y)-1:null;})()};
 }
-
-// ─── Importación del CSV (formato "Datos históricos" de Investing) ──
 function navParseCSV(text){
   const t=String(text||'').replace(/^﻿/,'');
   const lines=t.split(/\r?\n/).filter(l=>l.trim());
@@ -11705,11 +9786,6 @@ function navParseCSV(text){
   const dedup=[];out.forEach(p=>{if(!dedup.length||dedup[dedup.length-1][0]!==p[0])dedup.push(p);else dedup[dedup.length-1]=p;});
   return {serie:dedup};
 }
-// Adivina a qué fondo pertenece comparando el VL del archivo con el que se
-// deduce de tus participaciones. Es el mismo truco que usamos para identificar
-// las clases. v169 · Se comparan los dos del MISMO día (el de tu última
-// valoración) cuando el archivo lo trae; antes, el último del archivo contra
-// tu última valoración, aunque fueran de semanas distintas.
 function navGuessFund(serie){
   const fin=serie[serie.length-1];
   const cands=cfg.funds.map(f=>{
@@ -11728,11 +9804,6 @@ function navEsCSV(txt){
   const c=String(txt||'').replace(/^\uFEFF/,'').split(/\r?\n/,1)[0].toLowerCase().replace(/"/g,'');
   return /(fecha|date)/.test(c)&&/(último|ultimo|price|close|cierre)/.test(c)&&/(apertura|open)/.test(c)&&/(máximo|maximo|high)/.test(c);
 }
-// v169 · Guarda el histórico y, si el archivo es de tu clase (cuadra con tus
-// participaciones a menos de un 2 %) y llega más allá de tu última valoración,
-// pone el fondo al día: participaciones × último VL, en la fecha de ese VL.
-// Antes el histórico solo servía para las gráficas y el fondo seguía con el
-// valor que tecleaste la última vez.
 function navAplicar(serie,fid,fname){
   const f=cfg.funds.find(x=>x.id===fid);
   if(!f||!serie||!serie.length)return {err:'Falta el fondo o el histórico'};
@@ -11753,24 +9824,8 @@ function navAplicar(serie,fid,fname){
   }
   return res;
 }
-
-// ════════════════════════════════════════════════════════════════════
-// v115 · PRECIOS HISTÓRICOS DE ACCIONES
-// ════════════════════════════════════════════════════════════════════
-// Hasta ahora la evolución diaria de la cartera dependía de que importaras el
-// extracto de DEGIRO. Diez importaciones en tres meses: la gráfica es una
-// escalera, no una curva.
-//
-// No hace falta. Tus compras y ventas ya están anotadas con fecha, títulos y
-// precio, así que se sabe EXACTAMENTE cuántas acciones de cada valor tenías
-// cualquier día. Lo único que falta es el precio de cada día, y eso se descarga
-// una vez por acción de Investing, Yahoo o de la propia web del mercado.
-// Con las dos cosas, la cartera se valora sola todos los días.
-
 function stkStore(){ personal.stockPrices=personal.stockPrices||{}; return personal.stockPrices; }
 function stkSerie(id){ const h=stkStore()[id]; return (h&&h.serie)?h.serie:null; }
-
-// ─── Títulos que tenías cada día, reconstruidos de tus operaciones ──
 function stkOps(id){
   return transactions.filter(t=>t.stockId===id&&(t.type==='buy'||t.type==='sell'))
     .filter(t=>t.date).sort((a,b)=>String(a.date).localeCompare(String(b.date)));
@@ -11780,7 +9835,6 @@ function stkSharesAt(id,fecha){
   stkOps(id).forEach(t=>{ if(t.date<=fecha) n+=(t.type==='buy'?1:-1)*(Number(t.shares)||0); });
   return Math.max(0,n);
 }
-// Los tramos en que el número de títulos no cambia: entre operación y operación
 function stkTramos(id){
   const ops=stkOps(id), out=[];
   let n=0;
@@ -11791,10 +9845,6 @@ function stkTramos(id){
   });
   return out;
 }
-// ─── Precio de una acción en una fecha ──────────────────────────────
-// Por orden de fiabilidad: la serie importada, el precio de tus propias
-// operaciones, y por último lo que se deduce de una valoración de DEGIRO
-// (importe ÷ títulos de ese día).
 function stkPrecioFuentes(id){
   const m=new Map();
   const S=stkSerie(id)||[];
@@ -11802,14 +9852,12 @@ function stkPrecioFuentes(id){
   stkOps(id).forEach(t=>{ if(t.price>0&&!m.has(t.date))m.set(t.date,{v:Number(t.price),src:'operacion'}); });
   balanceLog.filter(b=>b.refType==='stock'&&b.refId===id&&b.date).forEach(b=>{
     if(m.has(b.date))return;
-    const n=stkSharesAt(id,b.date);
-    if(n>0&&b.amount>0)m.set(b.date,{v:b.amount/n,src:'degiro'});
+    const n=stkSharesAt(id,b.date), v=stkValorEl(id,b.date);
+    if(n>0&&v>0)m.set(b.date,{v:v/n,src:'degiro'});
   });
   return [...m.entries()].map(([d,o])=>({date:d,precio:o.v,src:o.src}))
     .sort((a,b)=>a.date.localeCompare(b.date));
 }
-// ─── Qué tengo y qué me falta, acción por acción ────────────────────
-// Esta es la tabla que contesta "¿desde qué fecha necesito descargar?"
 function stkCobertura(id){
   const ops=stkOps(id);
   if(!ops.length)return null;
@@ -11820,7 +9868,6 @@ function stkCobertura(id){
   const ultima=abierta?todayISO():(tramos.length?tramos[tramos.length-1].hasta:ops[ops.length-1].date);
   const S=stkSerie(id)||[];
   const meta=stkStore()[id]||null;
-  // días de mercado que necesito cubrir (aprox: días naturales entre primera y última)
   const dias=Math.max(1,Math.round((Date.parse(ultima)-Date.parse(primera))/864e5));
   const cubiertos=S.filter(p=>p[0]>=primera&&p[0]<=ultima).length;
   return {id,nombre:s.name||id,isin:s.isin||null,abierta,
@@ -11831,18 +9878,12 @@ function stkCobertura(id){
     faltaAntes:S.length?(S[0][0]>primera?primera:null):primera,
     faltaDespues:S.length?(S[S.length-1][0]<ultima?S[S.length-1][0]:null):ultima,
     titulosHoy:stkSharesAt(id,todayISO()),
-    // qué porcentaje del periodo en que la tuviste está cubierto por precios reales
     cobertura:S.length?Math.min(1,cubiertos/(dias*5/7)):0};
 }
 function stkCoberturaTodas(){
   return cfg.stocks.map(s=>stkCobertura(s.id)).filter(Boolean)
     .sort((a,b)=>(b.abierta?1:0)-(a.abierta?1:0)||a.nombre.localeCompare(b.nombre));
 }
-// ─── La cartera valorada día a día ──────────────────────────────────
-// Para cada día: Σ (títulos ese día × precio ese día). Si de alguna acción no
-// hay precio ese día se arrastra el último conocido; si no hay ninguno todavía,
-// esa acción no suma y el día se marca como incompleto para que no te creas
-// una caída que no existió.
 function stkCarteraDiaria(desde){
   const stocks=cfg.stocks.map(s=>({id:s.id,name:s.name,F:stkPrecioFuentes(s.id),T:stkTramos(s.id)}))
     .filter(x=>x.T.length);
@@ -11853,11 +9894,7 @@ function stkCarteraDiaria(desde){
   const out=[];
   const idx={}; stocks.forEach(x=>idx[x.id]=0);
   const ult={};
-  // v115 · Un día solo cuenta como COMPLETO si el precio de cada acción abierta
-  // es de ese día o de los pocos anteriores. Si se arrastra el precio de una
-  // compra de hace ocho meses la curva es plana y mentirosa: se marca como
-  // día "arrastrado" y no se usa para la gráfica diaria.
-  const FRESCO=7;   // días naturales de margen (cubre fines de semana y festivos)
+  const FRESCO=7;
   const fech={};
   for(let t=Date.parse(ini);t<=Date.parse(fin);t+=864e5){
     const d=new Date(t).toISOString().slice(0,10);
@@ -11877,27 +9914,12 @@ function stkCarteraDiaria(desde){
   }
   return out;
 }
-
-// ════════════════════════════════════════════════════════════════════
-// v117 · ESCALA Y DIVISA DE LOS PRECIOS IMPORTADOS
-// ════════════════════════════════════════════════════════════════════
-// Investing te da el precio en la moneda del mercado donde cotiza la acción, y
-// las bolsas de Londres cotizan en PENIQUES, no en libras. Una acción aparecía a
-// X cuando en realidad valía Y €: con Y títulos eso son X€ en vez
-// de X€.
-// Lo mismo, más suave, con las americanas: vienen en dólares.
-//
-// No hay que fiarse de adivinar por el nombre ni por el ISIN. Se compara el
-// archivo contra un precio que ya conoces —lo que pagaste en una compra, o lo
-// que valía en una valoración de DEGIRO— en la MISMA fecha. El cociente lo dice
-// todo: 0,0115 son peniques, 0,87 son dólares, 1,00 es que está bien.
-
 function stkRefs(id){
   const out=[];
   stkOps(id).forEach(t=>{ if(Number(t.price)>0) out.push({date:t.date,precio:Number(t.price),src:'tu '+(t.type==='buy'?'compra':'venta')}); });
   balanceLog.filter(b=>b.refType==='stock'&&b.refId===id&&b.date).forEach(b=>{
-    const n=stkSharesAt(id,b.date);
-    if(n>0&&b.amount>0) out.push({date:b.date,precio:b.amount/n,src:'valoración DEGIRO'});
+    const n=stkSharesAt(id,b.date), v=stkValorEl(id,b.date);
+    if(n>0&&v>0) out.push({date:b.date,precio:v/n,src:'valoración DEGIRO'});
   });
   return out.sort((a,b)=>a.date.localeCompare(b.date));
 }
@@ -11908,7 +9930,7 @@ function stkDetectaEscala(id,serie){
   const muestras=[];
   refs.forEach(r=>{
     let v=null,fd=null;
-    for(let k=0;k<=5&&v==null;k++){                 // el archivo puede no traer ese día
+    for(let k=0;k<=5&&v==null;k++){
       const d=isoMasDias(r.date,-k);
       if(m.has(d)){v=m.get(d);fd=d;}
     }
@@ -11918,16 +9940,10 @@ function stkDetectaEscala(id,serie){
   const fs=muestras.map(x=>x.f).sort((a,b)=>a-b);
   const med=fs.length%2?fs[(fs.length-1)/2]:(fs[fs.length/2-1]+fs[fs.length/2])/2;
   const p25=fs[Math.floor(fs.length*0.25)], p75=fs[Math.min(fs.length-1,Math.floor(fs.length*0.75))];
-  // v117 · La DISPERSIÓN es lo que separa una divisa de un ruido. Un tipo de
-  // cambio se mueve despacio: todas las muestras se agrupan. Si bailan un 10%
-  // entre ellas no es la divisa, es que DEGIRO y el cierre de Investing no
-  // coinciden — típico en valores muy ilíquidos de céntimos, donde el precio
-  // de cierre y la valoración del bróker se separan un día sí y otro también.
-  // Corregir ahí sería inventarse un 10%.
   const disp=med?(p75-p25)/med:0;
   const ordenado=(fs.length>=2&&disp<=0.08);
   let tipo,prop;
-  if(med<=0.02||med>=50){ tipo='peniques'; prop=med; }          // ×100: no puede ser mercado
+  if(med<=0.02||med>=50){ tipo='peniques'; prop=med; }
   else if(med>=0.75&&med<=0.93&&ordenado){ tipo='dolares'; prop=med; }
   else if(med>=1.07&&med<=1.35&&ordenado){ tipo='divisa'; prop=med; }
   else { tipo='ok'; prop=1; }
@@ -11966,15 +9982,10 @@ function stkEscalaTexto(D){
     cuerpo:ev+'\n\nLas muestras se agrupan alrededor de '+D.prop.toFixed(4)+', demasiado ordenadas para ser ruido de mercado: '+
     'parece un cambio de divisa.'};
 }
-// Aplica el factor a toda la serie. Se guarda el factor para poder verlo y
-// deshacerlo: la serie original nunca se pierde del todo.
 function stkAplicaFactor(serie,f){
   if(!(f>0)||Math.abs(f-1)<1e-9)return serie.slice();
   return serie.map(p=>[p[0],Math.round(p[1]*f*1e6)/1e6]);
 }
-// ─── Auditoría de todo lo ya importado ──────────────────────────────
-// Para no tener que volver a bajar 22 archivos: se revisan las series
-// guardadas, se detecta la escala de cada una y se corrigen de golpe.
 function stkAuditar(){
   const out=[];
   Object.keys(stkStore()).forEach(id=>{
@@ -12013,62 +10024,31 @@ function stkCorregirTodas(){
   save(); renderPrecios(); try{renderAnalisisEvolution();}catch(e){fallo('renderAnalisisEvolution',e)}
   toast('✅ '+A.length+' series corregidas');
 }
-// Red de seguridad: si un día de la serie diaria se dispara respecto a la
-// última valoración real de DEGIRO, algo está mal y hay que avisar, no pintarlo.
 function stkDiasAbsurdos(serie){
   const refs=[];
   const fechas=[...new Set(balanceLog.filter(b=>b.refType==='stock'&&b.date).map(b=>b.date))].sort();
   fechas.forEach(d=>{
     let t=0;
-    cfg.stocks.forEach(s=>{const es=balanceLog.filter(b=>b.refType==='stock'&&b.refId===s.id&&b.date<=d)
-      .sort((a,b)=>a.date.localeCompare(b.date)); if(es.length)t+=es[es.length-1].amount||0;});
+    cfg.stocks.forEach(s=>{ t+=stkValorEl(s.id,d); });
     if(t>0)refs.push(t);
   });
   if(!refs.length)return [];
   const max=Math.max(...refs);
   return serie.filter(x=>x.val>max*4);
 }
-
-// ════════════════════════════════════════════════════════════════════
-// v120 · IMPORTAR EL CSV DE TRANSACCIONES DE DEGIRO
-// ════════════════════════════════════════════════════════════════════
-// Hasta ahora la app leía el Portfolio de DEGIRO, que dice cuánto vale cada
-// posición pero no cómo llegaste a ella. Las compras había que teclearlas, y
-// teclear 60 operaciones sale mal: en una acción faltaban dos ejecuciones
-// (los títulos y el precio) y por eso el resultado no cuadraba con el bróker.
-//
-// Este CSV lo trae todo y, lo mejor, YA CONVERTIDO A EUROS: la columna
-// "Valor EUR" resuelve de un plumazo el lío de los peniques y los dólares.
-// Además el "ID Orden" agrupa las ejecuciones parciales de una misma orden.
-//
-// Columnas (DEGIRO deja sin nombre las dos de divisa, así que se localizan por
-// nombre las que lo tienen y por posición las que no):
-//   Fecha, Hora, Producto, ISIN, Bolsa, Centro, Número, Precio, <moneda>,
-//   Valor local, <moneda>, Valor EUR, Tipo de cambio, Comisión AutoFX,
-//   Costes de transacción, Total EUR, ID Orden
-// v169 · Aquí había una segunda dgNum que devolvía 0 en vez de «no es un
-// número» y leía «1,234.56» como 1,23. Por ser la última, mandaba en todo el
-// archivo y desarmaba a degiroParse (posiciones de 0 € en los CSV sin
-// cabecera). Ahora hay una sola, la de arriba, que distingue los dos formatos.
 function dgFecha(s){
   const m=String(s||'').trim().match(/^(\d{1,2})[-\/](\d{1,2})[-\/](\d{4})/);
   if(m)return m[3]+'-'+m[2].padStart(2,'0')+'-'+m[1].padStart(2,'0');
   const i=String(s||'').match(/^(\d{4})-(\d{2})-(\d{2})/);
   return i?i[0]:null;
 }
-// Los nombres de DEGIRO no son los tuyos: "EJEMPLO BRANDS, INC." contra
-// "Ejemplo Brands Inc". Se quitan las formas societarias y la puntuación.
 function dgNorm(s){
-  return String(s||'').normalize('NFD').replace(/[̀-ͯ]/g,'')   // fuera acentos
+  return String(s||'').normalize('NFD').replace(/[̀-ͯ]/g,'')
     .toUpperCase()
     .replace(/[.,'"()&]/g,' ')
     .replace(/\b(S\s*A|N\s*V|PLC|INC|AG|LTD|SE|SA|NV|CORP|CORPORATION|HOLDINGS?|GROUP|CLASS\s+[A-Z]|COMPANY|CO)\b/g,' ')
     .replace(/\s+/g,' ').trim();
 }
-// Los nombres que tú tecleaste no siempre son los del bróker: «Ejempol Brands»
-// contra «EJEMPLO BRANDS», «Système» con acento contra sin él. Una
-// distancia de edición pequeña sobre nombres largos es un error de tecleo, no
-// dos empresas distintas — y crear una acción duplicada sería mucho peor.
 function dgDist(a,b){
   if(a===b)return 0;
   const m=a.length,n=b.length;
@@ -12108,14 +10088,12 @@ function dgTxParse(text){
       precioLocal:iPrec>=0?(dgNum(r[iPrec])||0):0,
       valEUR, costes, total:Math.abs(iTotal>=0?dgNum(r[iTotal]):valEUR),
       orden:iOrden>=0?String(r[iOrden]||'').trim():'',
-      precio:valEUR/Math.abs(n)});          // precio POR TÍTULO en euros, ya convertido
+      precio:valEUR/Math.abs(n)});
   }
   if(!ops.length)return {err:'No he encontrado ninguna operación con fecha e importe.'};
   ops.sort((a,b)=>a.date.localeCompare(b.date)||a.orden.localeCompare(b.orden));
   return {ops};
 }
-// Empareja cada producto del CSV con una acción tuya: primero por ISIN (que no
-// se equivoca), después por nombre normalizado.
 function dgEmpareja(ops){
   const porProd={};
   ops.forEach(o=>{(porProd[o.prod]=porProd[o.prod]||{prod:o.prod,isin:o.isin,ops:[]}).ops.push(o);});
@@ -12126,11 +10104,10 @@ function dgEmpareja(ops){
       s=cfg.stocks.find(x=>dgNorm(x.name)===nn)
         ||cfg.stocks.find(x=>{const a=dgNorm(x.name);return a&&nn&&a.length>3&&nn.length>3&&(a.startsWith(nn)||nn.startsWith(a));});
       if(!s&&nn.length>=6){
-        // por parecido, sólo si el nombre es largo y la diferencia mínima
         let mejor=null,md=99;
         cfg.stocks.forEach(x=>{
           const a=dgNorm(x.name); if(!a||a.length<6)return;
-          if(!mismaClase(x.name,p.prod))return;     // clases distintas: no son la misma acción
+          if(!mismaClase(x.name,p.prod))return;
           const d=dgDist(a,nn);
           if(d<md){md=d;mejor=x;}
         });
@@ -12143,7 +10120,6 @@ function dgEmpareja(ops){
   });
   return Object.values(porProd);
 }
-// Qué cambiaría: títulos y coste, lo que hay ahora contra lo que dice el CSV.
 function dgDiff(ops){
   const P=dgEmpareja(ops);
   return P.map(p=>{
@@ -12163,16 +10139,6 @@ function dgDiff(ops){
       difTit,difCoste,cambia:(Math.abs(difTit)>0.5||Math.abs(difCoste)>0.05||p.ops.length!==opsApp)};
   }).sort((a,b)=>Math.abs(b.difCoste)-Math.abs(a.difCoste));
 }
-
-// ════════════════════════════════════════════════════════════════════
-// v169 · EL ESTADO DE CUENTA DE DEGIRO (Account.csv)
-// ════════════════════════════════════════════════════════════════════
-// Trae, día a día, todo lo que pasa por la liquidez de DEGIRO: ingresos,
-// retiradas, compras, comisiones, cambios de divisa... y los dividendos con
-// su retención. Si lo subías como extracto del banco, sus compras y
-// comisiones entraban como gastos tuyos. Ahora se reconoce, y de él salen los
-// dividendos (con lo que retuvo el país de la empresa) y, si quieres, los
-// ingresos y retiradas de dinero que todavía no tengas apuntados.
 function dgcEs(text){
   const cab=String(text||'').replace(/^\uFEFF/,'').split(/\r?\n/,1)[0].toLowerCase();
   return /(fecha valor|value date)/.test(cab)&&/(id orden|order id)/.test(cab)&&/(descripci|description)/.test(cab);
@@ -12213,8 +10179,6 @@ function degiroCuentaParse(text){
   const esRetirada=d=>/^(retirada|withdrawal|reembolso|processed flatex withdrawal|flatex withdrawal)\b/i.test(d);
   const r2=v=>Math.round(v*100)/100;
   const fxs=F.filter(f=>esFX(f.desc));
-  // a euros: la conversión automática de DEGIRO deja una «Retirada Cambio de
-  // Divisa» por lo cobrado en la divisa y, a la misma hora, su «Ingreso» en euros
   const aEur=g=>{
     if(g.div==='EUR')return 1;
     const neto=g.bruto-g.ret;
@@ -12251,7 +10215,6 @@ function degiroCuentaParse(text){
     if(!(g.bruto>0))return;
     const k=aEur(g);
     if(k==null){ sinCambio.push({fecha:g.fecha,nombre:g.nombre||g.isin,div:g.div,bruto:r2(g.bruto)}); return; }
-    // la retención del país de la empresa; si la empresa es española, es retención española
     const esp=/^ES/.test(g.isin), bruto=r2(g.bruto*k), ret=r2(Math.max(0,g.ret)*k);
     rentas.push({cat:'dividendo',fecha:g.fecha,bruto,ret:esp?ret:0,retExt:esp?0:ret,neto:r2(bruto-ret),
       isin:g.isin,tick:'',nombre:g.nombre,desc:('Dividendo '+(g.nombre||g.isin)).slice(0,60),
@@ -12262,7 +10225,6 @@ function degiroCuentaParse(text){
   return {fuente:'degiro_cuenta',rentas,flujos,sinCambio,n:F.length,desde:fs[0],hasta:fs[fs.length-1]};
 }
 function dgcBroker(){ return (cfg.brokers||[]).find(b=>/degiro/i.test(String(b.name||'')))||null; }
-// lo que falta por apuntar: ni con la misma clave ni ya puesto a mano
 function dgcNuevos(P,bk){
   const BF=(typeof brokerFlows!=='undefined')?brokerFlows:[];
   const ren=(P.rentas||[]).filter(x=>!incomeLog.some(e=>(e.ext&&e.ext===x.ext)||
@@ -12335,10 +10297,6 @@ function dgcCommit(){
   document.getElementById('dlv-modal')?.remove();
   toast('✅ '+R.rentas+' dividendo(s) o interés(es)'+(R.flujos?' · '+R.flujos+' movimiento(s) de dinero':'')+' · puedes deshacerlo');
 }
-
-// v169 · Archivos de bolsa o de fondos que llegan por «Importar extracto del
-// banco»: se reconocen por dentro y van a su sitio en vez de convertirse en
-// ingresos y gastos. Devuelve qué era, o null si es de un banco de verdad.
 function archivoNoBanco(txt,buf,fname,mtime){
   if(dgcEs(txt)){ dgcStart(txt,fname); return 'el estado de cuenta de DEGIRO'; }
   const cab=String(txt||'').slice(0,400).toLowerCase();
@@ -12351,7 +10309,6 @@ function archivoNoBanco(txt,buf,fname,mtime){
   if(T&&!T.err&&T.ops&&T.ops.length){ _dgPend=T.ops; dgTxRevisar(); return 'las operaciones de DEGIRO'; }
   return null;
 }
-
 let _dgPend=null;
 function dgTxFile(ev){
   const f=(ev.target.files||[])[0]; ev.target.value='';
@@ -12391,12 +10348,6 @@ function dgTxRevisar(){
   if(!confirm(msg))return;
   dgTxAplicar(cambian);
 }
-// v145 · Antes esto borraba TODAS las compras y ventas de cada acción del
-// archivo y las rehacía desde el CSV, con el argumento de que «el CSV es la
-// verdad». Con un solo bróker colaba. Con dos no: una acción que tengas
-// también en XTB perdía sus operaciones de XTB sin decir nada, porque el CSV
-// de DEGIRO no las menciona. Ahora se añade lo que falta y no se borra nada;
-// lo que el archivo no trae se cuenta y se te dice, pero se queda donde está.
 function dgTxAplicar(cambian){
   if(!guardedAction('importar '+_dgPend.length+' operaciones de DEGIRO'))return;
   let nuevasAcc=0, creadas=0, yaEstaban=0, ajenas=0;
@@ -12409,11 +10360,6 @@ function dgTxAplicar(cambian){
     }else if(!s.isin&&p.isin){ s.isin=p.isin; }
     const ops=p.ops.slice().sort((a,b)=>a.date.localeCompare(b.date));
     const ordenes=new Set(ops.map(o=>o.orden));
-    // v149 · Una orden de DEGIRO puede ejecutarse en varios trozos, y todos
-    // llevan el MISMO número de orden: los títulos de una compra pueden ser dos
-    // ejecuciones iguales. Emparejar solo por número de orden se comía la
-    // segunda y te dejaba con la mitad de los títulos. Cada apunte que ya
-    // tienes solo puede emparejarse con UNA operación del archivo.
     const usados=new Set();
     ops.forEach((o,i)=>{
       const rep=transactions.find(t=>!usados.has(t.id)&&t.stockId===s.id&&(
@@ -12422,7 +10368,7 @@ function dgTxAplicar(cambian){
         (t.type===o.tipo&&t.date===o.date&&Math.abs((t.shares||0)-o.n)<0.001)));
       if(rep){
         usados.add(rep.id);
-        if(!rep.orden&&o.orden)rep.orden=o.orden;     // queda identificada para la próxima
+        if(!rep.orden&&o.orden)rep.orden=o.orden;
         yaEstaban++; return;
       }
       transactions.push({id:'tx_dg_'+String(o.orden||'').slice(0,8)+'_'+i+'_'+Date.now().toString(36),
@@ -12434,22 +10380,14 @@ function dgTxAplicar(cambian){
         orden:o.orden, src:'degiro_tx'});
       creadas++;
     });
-    // operaciones que ya tienes de esta acción y que el archivo no menciona:
-    // o son de otro bróker o las anotaste a mano. Ni se tocan ni se cuentan
-    // como error, pero conviene saber cuántas son. Se cuentan DESPUÉS de
-    // emparejar, para no contar como ajena una que sí estaba en el archivo.
     ajenas+=transactions.filter(t=>t.stockId===s.id&&(t.type==='buy'||t.type==='sell')
               &&!(t.orden&&ordenes.has(t.orden))).length;
-    // el archivo solo puede cerrar una posición si no queda nada de ella en
-    // ningún otro sitio; con dos brókers eso hay que mirarlo, no suponerlo
     if(Math.abs(p.titCsv)<0.5){
       const tit=transactions.filter(t=>t.stockId===s.id)
         .reduce((a,t)=>a+(t.type==='buy'?(t.shares||0):t.type==='sell'?-(t.shares||0):0),0);
       if(Math.abs(tit)<0.5)soldStocks.add(s.id);
     } else soldStocks.delete(s.id);
   });
-  // el FIFO se rehace sobre TODAS las operaciones de cada acción, vengan del
-  // bróker que vengan: si no, el coste de adquisición saldría cojo
   try{recomputeAllStockGains();}catch(e){console.warn('fifo',e);}
   _dgPend=null;
   save();
@@ -12464,24 +10402,16 @@ function dgTxAplicar(cambian){
              '(si tienes esa acción también en XTB, es lo normal)'):'')+
     '\n\nRevisa el cuadre de posiciones en Análisis.');
 }
-// "EMPRESA EJEMPLO SA" en mayúsculas queda feo en las tablas
 function dgTitulo(s){
   return String(s||'').toLowerCase().replace(/\b([a-záéíóúñ])/g,(m,c)=>c.toUpperCase())
     .replace(/\b(Sa|Sas|Nv|Plc|Inc|Ag|Se|Ltd|Spa|Asa|Oyj|Ab)\b/g,m=>m.toUpperCase())
     .replace(/\s+/g,' ').trim();
 }
-
-// ─── Importar un CSV de precios ─────────────────────────────────────
-// Mismo lector que el de los VL de los fondos: aguanta el formato de Investing
-// (Fecha / Último, coma decimal) y el de Yahoo (Date / Close, punto decimal).
 function stkParseCSV(text){
   const r=navParseCSV(text);
   if(r.err)return r;
   return r;
 }
-// Adivina de qué acción es el archivo comparando el último precio con el que se
-// deduce de tu última valoración de DEGIRO. Es difícil equivocarse: los precios
-// de tus nueve acciones no se parecen entre sí.
 function stkGuess(serie){
   const fin=serie[serie.length-1][1];
   return cfg.stocks.map(s=>{
@@ -12492,7 +10422,6 @@ function stkGuess(serie){
     return {id:s.id,name:s.name,mio,dif:Math.abs(mio-fin)/mio};
   }).filter(Boolean).sort((a,b)=>a.dif-b.dif);
 }
-
 let _stkPending=null;
 function stkImportFile(ev){
   const f=(ev.target.files||[])[0]; ev.target.value='';
@@ -12503,7 +10432,6 @@ function stkImportFile(ev){
     if(p.err){toast(p.err);return;}
     const cands=stkGuess(p.serie);
     const nombre=f.name.replace(/\.(csv|txt)$/i,'');
-    // Si el nombre del archivo lleva el nombre o el ISIN de una acción, gana eso
     const porNombre=cfg.stocks.find(s=>{
       const n=String(s.name||'').toLowerCase().split(/[\s.]+/)[0];
       return n.length>2&&nombre.toLowerCase().includes(n);
@@ -12529,7 +10457,6 @@ function stkImportFile(ev){
 function stkGuardar(id,archivo){
   if(!_stkPending)return;
   const s=cfg.stocks.find(x=>x.id===id)||{};
-  // v117 · Antes de guardar nada, comprobar la escala contra tus propios precios.
   let ser=_stkPending.serie, factor=1, moneda='eur';
   const D=stkDetectaEscala(id,ser);
   const T=stkEscalaTexto(D);
@@ -12543,8 +10470,6 @@ function stkGuardar(id,archivo){
   }
   if(!guardedAction('importar precios históricos'))return;
   const previo=stkStore()[id];
-  // Si ya había serie, se fusiona: los días nuevos se añaden, los repetidos se
-  // sustituyen. Así puedes traer el histórico en varios trozos.
   const m=new Map((previo&&previo.serie?previo.serie:[]).map(p=>[p[0],p[1]]));
   ser.forEach(p=>m.set(p[0],p[1]));
   const fin=[...m.entries()].sort((a,b)=>a[0].localeCompare(b[0]));
@@ -12569,10 +10494,6 @@ function stkCopiarBusqueda(id){
   try{navigator.clipboard.writeText(txt);toast('Copiado: '+txt);}
   catch(e){prompt('Copia esto y búscalo:',txt);}
 }
-
-// v119 · Plegada por defecto: una vez cargados los precios, esta tabla no hay
-// que verla a diario. El resumen se queda en la cabecera, y si algo va mal el
-// aviso obliga a abrirla.
 let _preciosOpen=false;
 try{_preciosOpen=ALM.getItem('dlv_preciosopen')==='1';}catch(e){fallo('_preciosOpen',e)}
 function togglePrecios(){
@@ -12593,7 +10514,6 @@ function renderPrecios(){
       ' <span style="color:var(--teal)">✓</span>')+
     (malAviso?' · <span style="color:var(--red);font-weight:700">⚠ '+malAviso+' con la escala mal</span>':'');
   if(!C.length){box.innerHTML=_preciosOpen?'<div style="font-size:12px;color:var(--muted)">No tienes operaciones de acciones registradas.</div>':'';return;}
-  // plegada, salvo que haya algo mal: eso no se esconde
   if(!_preciosOpen&&!malAviso){box.innerHTML='';return;}
   const serie=stkCarteraDiaria();
   const compl=serie.filter(x=>x.completo).length;
@@ -12601,7 +10521,6 @@ function renderPrecios(){
     'Tus compras y ventas ya dicen cuántos títulos tenías cada día. Lo único que falta para valorar la cartera '+
     'a diario es el precio, y ese se descarga <strong>una vez por acción</strong>. Después la gráfica se actualiza sola '+
     'sin volver a tocar DEGIRO.</div>';
-  // v117 · Lo primero de todo: ¿hay alguna serie con la escala equivocada?
   (function(){
     const A=(typeof stkAuditar==='function')?stkAuditar():[];
     const mal=A.filter(x=>x.D&&x.D.tipo!=='ok');
@@ -12701,14 +10620,12 @@ function renderPrecios(){
   box.innerHTML=h;
   markScrollables(box);
 }
-
 let _navPending=null;
 function navImportFile(ev){
   const f=(ev.target.files||[])[0]; ev.target.value='';
   if(!f)return;
   const r=new FileReader();
   r.onload=e=>{
-    // Admite tanto el CSV de Investing como un paquete .json con varios fondos
     if(/\.json$/i.test(f.name)||/^\s*\{/.test(String(e.target.result))){
       try{
         const j=JSON.parse(e.target.result);
@@ -12717,7 +10634,7 @@ function navImportFile(ev){
         if(!guardedAction('importar histórico de VL'))return;
         let n=0,fondos=[];
         Object.keys(nav).forEach(k=>{
-          if(!cfg.funds.some(x=>x.id===k))return;   // no crear fondos que no tienes
+          if(!cfg.funds.some(x=>x.id===k))return;
           navStore()[k]=nav[k]; n+=(nav[k].n||0);
           fondos.push((cfg.funds.find(x=>x.id===k)||{}).name||k);
         });
@@ -12763,7 +10680,6 @@ function navShowPreview(){
           'Las clases llevan la misma cartera pero distintas comisiones, así que su rentabilidad no es la tuya. '+
           'Puedes importarlo igualmente como referencia, pero los números que salgan no serán los de tu posición.')+
       '</div>';
-    // v169 · y lo que pasa con la valoración del fondo
     const VI=getFundVLInfo(sel), pa=fundParts(sel);
     if(ok&&pa>0&&(!VI.date||fin[0]>VI.date))
       h+='<div style="font-size:11.5px;margin-bottom:.6rem">Además, el fondo se pone al día: <strong>'+fmt2(pa*fin[1])+'€</strong> el '+fmtDate(fin[0])+
@@ -12795,53 +10711,23 @@ function navBorrar(fid){
   try{renderFondos();}catch(e){fallo('renderFondos',e)}
   toast('Histórico borrado');
 }
-
-
-// v169 · Aquí había una segunda setPuestoActual, de la v103, que guardaba el
-// puesto en un dato que ya nadie leía. Como en JavaScript manda la última
-// función con el mismo nombre, el selector «Tu puesto actual» no cambiaba
-// nada. Se queda solo la buena, la que marca el puesto propio en la lista.
-
-
-// ════════════════════════════════════════════
-// v104 · CORRECCIÓN DE LOS SESGOS DE LECTURA
-// ════════════════════════════════════════════
-// Tres cosas te estaban dando una foto más amable que la real:
-//  1. El ahorro salía de records[], cuyo último cierre es Ene-26 → la app te
-//     enseñaba feb-25/ene-26 llamándolo "últimos 12 meses".
-//  2. Ese mismo número alimentaba la proyección a 2045.
-//  3. La media mezcla meses con paga extra y meses normales, y el 76% del
-//     ahorro venía de los extraordinarios.
-
-// ─── Ahorro real, de los apuntes, no de los cierres mensuales ────────
 function ahorroReal12(){
   const M=(typeof ahorroMonthly==='function')?ahorroMonthly():[];
   if(!M.length)return null;
   const cur=(new Date()).getFullYear()+'-'+String((new Date()).getMonth()+1).padStart(2,'0');
-  const cerrados=M.filter(x=>x.month<cur);          // el mes en curso está a medias
+  const cerrados=M.filter(x=>x.month<cur);
   const ult=cerrados.slice(-12);
   if(!ult.length)return null;
   return {meses:ult,total:ult.reduce((s,x)=>s+x.savings,0),n:ult.length,
     desde:ult[0].month,hasta:ult[ult.length-1].month};
 }
-// CORREGIDO en v105. La versión anterior marcaba como "extraordinario" todo mes
-// que superase la mediana en un 30%, y así trataba las PAGAS EXTRA y la
-// PRODUCTIVIDAD como si fueran golpes de suerte. No lo son: forman parte de la
-// estructura de tu sueldo, se repiten todos los años y son perfectamente
-// previsibles. Solo están distribuidas de forma desigual.
-// Lo único que no se repite es lo que TÚ marcas como no recurrente (una
-// sentencia, unos atrasos puntuales). Ahora es una decisión tuya, no un umbral.
 function ingresoNoRecurrente(x){
   if(!x)return 0;
   const t=Number(x.amt)||0;
-  // v110 · marcado a mano, y con importe parcial: un apunte de X€ puede
-  // ser X de nómina (ordinaria) y Y de una sentencia (no se repetirá).
   if(x.noRec===true)return Math.min(t,x.noRecImp!=null?(Number(x.noRecImp)||0):t);
-  if(x.noRec===false)return 0;                     // desmarcado a mano
-  return Number(x.noRecAuto)||0;                   // detectado del desglose de nómina
+  if(x.noRec===false)return 0;
+  return Number(x.noRecAuto)||0;
 }
-// El desglose de nómina sabe cosas que el apunte del banco no: si un ingreso de
-// X€ eran Y de nómina y Z de una sentencia, aquí se recupera.
 function detectarNoRecurrentes(){
   let n=0;
   const nh=(typeof NOM_HIST==='function')?NOM_HIST():[];
@@ -12849,7 +10735,6 @@ function detectarNoRecurrentes(){
   if(!unicos.length)return 0;
   unicos.forEach(u=>{
     const ym=u.ym||String(u.date||'').slice(0,7);
-    // el apunte del banco de ese mes que contiene este importe embebido
     const cand=incomeLog.filter(e=>String(e.date||'').startsWith(ym)&&e.cat==='nomina');
     const exacto=cand.find(e=>Math.abs((e.amt||0)-(u.amt||0))<0.02);
     const compuesto=cand.find(e=>{
@@ -12867,15 +10752,6 @@ function marcarNoRecurrente(id,v){
   if(v==null)delete x.noRec; else x.noRec=v;
   save(); renderAll();
 }
-// ════════════════════════════════════════════
-// v110 · AHORRO ORDINARIO EN EL PERIODO ELEGIDO
-// ════════════════════════════════════════════
-// ahorroPartido() sólo sabe de los últimos 12 meses cerrados. Las fichas de
-// Ahorro usan el rango de fechas que tú eliges, así que necesitan su propio
-// cálculo. Las pagas extra y la productividad NO son extraordinarias: son tu
-// sueldo repartido de forma desigual. Extraordinario es únicamente lo que no
-// se va a repetir (la sentencia, unos atrasos) — marcado a mano o deducido del
-// desglose de la nómina.
 function ahorroRango(fromM,toM){
   const _ci=(typeof compIncomeIds==='function')?compIncomeIds():new Set();
   const _ce=(typeof compExpenseIds==='function')?compExpenseIds():new Set();
@@ -12883,9 +10759,6 @@ function ahorroRango(fromM,toM){
   let ing=0,ingNoRec=0,gas=0,gasNoRec=0;
   const marcadosIng=[],marcadosGas=[];
   incomeLog.forEach(x=>{
-    // v126 · antes se descartaban intereses y dividendos aquí y no en el
-    // dashboard, y por eso las dos pantallas daban ingresos distintos todos
-    // los meses. Mismo criterio en todas partes: entran.
     if(_ci.has(x.id))return;
     if(!dentro(x.date))return;
     ing+=Number(x.amt)||0;
@@ -12912,9 +10785,6 @@ function ahorroRango(fromM,toM){
     tasa:ing>0?aho/ing:0, tasaOrd:ingOrd>0?ahoOrd/ingOrd:0,
     hayExtra:(ingNoRec>0.005||gasNoRec>0.005)};
 }
-// Simétrico al de ingresos: un gasto es extraordinario sólo si TÚ lo marcas.
-// Nada se decide por un umbral — un gasto grande no es lo mismo que un gasto
-// que no se va a repetir.
 function gastoNoRecurrente(x){
   if(!x)return 0;
   const t=Number(x.amt)||0;
@@ -12922,9 +10792,6 @@ function gastoNoRecurrente(x){
   if(x.noRec===false)return 0;
   return Number(x.noRecAuto)||0;
 }
-// ── Marcar un apunte como extraordinario, desde su propia lista ──────
-// El panel de percepción llevaba versiones diciendo «márcalo desde la lista de
-// ingresos» y en la lista no había nada que pulsar. Esto es ese botón.
 function nrValor(kind,id){
   const L=kind==='i'?incomeLog:expenseLog;
   const x=L.find(e=>e.id===id); if(!x)return 0;
@@ -12978,8 +10845,6 @@ function ahorroPartido(){
       return a.length%2?a[(a.length-1)/2]:(a[a.length/2-1]+a[a.length/2])/2;})()
   };
 }
-// Qué aportación usa la proyección. Por defecto la ORDINARIA, que es la que
-// puedes sostener sin depender de que caiga una paga extra.
 function aportacionProyeccion(){
   const P=ahorroPartido();
   const modo=cfg.projAporte||'recurrente';
@@ -12996,8 +10861,6 @@ function setProjAporte(m){
   }
   save(); renderAll();
 }
-
-// ─── Concentración ──────────────────────────────────────────────────
 function concentracion(){
   const r=(typeof getDashRecord==='function')?getDashRecord():null;
   if(!r)return null;
@@ -13021,8 +10884,6 @@ function concentracion(){
     mayor:items[0], top3:items.slice(0,3).reduce((s,x)=>s+x.pct,0),
     alerta:items.filter(x=>x.pct>=0.25&&x.tipo!=='Liquidez')};
 }
-
-// ─── Ventana de compensación de pérdidas ────────────────────────────
 function ventanaPerdidas(anio){
   const y=anio||String(new Date().getFullYear());
   const agg=(typeof getStockAggregates==='function')?getStockAggregates():{};
@@ -13045,8 +10906,6 @@ function ventanaPerdidas(anio){
   return {anio:y,ganado,perdLat,latentes:latentes.sort((a,b)=>a.pl-b.pl),
     compensable,ahorroMin:compensable*0.19,ahorroMax:compensable*0.21};
 }
-
-// ─── Panel ──────────────────────────────────────────────────────────
 function renderPercepcion(){
   const box=document.getElementById('percep-body'); if(!box)return;
   try{detectarNoRecurrentes();}catch(e){fallo('detectarNoRecurrentes',e)}
@@ -13054,8 +10913,6 @@ function renderPercepcion(){
   const ap=aportacionProyeccion();
   const eur=v=>fmt(Math.round(v))+'€';
   let h='';
-
-  // ── ahorro ordinario vs extraordinario
   if(P){
     const eurP=v=>fmt(Math.round(v))+'€';
     h+='<div style="font-size:12px;font-weight:700;margin:.2rem 0 .4rem">Tu ahorro sostenible</div>';
@@ -13090,8 +10947,6 @@ function renderPercepcion(){
         ({recurrente:'sostenible',media:'12 meses tal cual',manual:'a mano'}[m])+'</button>').join('')+
       '</div>';
   }
-
-  // ── concentración
   if(C){
     h+='<div style="font-size:12px;font-weight:700;margin:.2rem 0 .4rem">Concentración</div>';
     if(C.alerta.length){
@@ -13112,8 +10967,6 @@ function renderPercepcion(){
     });
     h+='</tbody></table></div>';
   }
-
-  // ── ventana de pérdidas
   if(V&&V.compensable>0){
     h+='<div style="font-size:12px;font-weight:700;margin:1rem 0 .4rem">Compensación de pérdidas '+V.anio+'</div>'+
       '<div style="background:#E8F5EE;border:1px solid #9ED4B4;border-radius:6px;padding:.5rem .6rem;font-size:11.5px;color:var(--teal)">'+
@@ -13127,29 +10980,18 @@ function renderPercepcion(){
   box.innerHTML=h||'<div style="font-size:12px;color:var(--muted)">Aún no hay suficientes datos.</div>';
   markScrollables(box);
 }
-
-
-// ════════════════════════════════════════════
-// v106 · PROVISIÓN FISCAL Y TASA DE AHORRO HONESTA
-// ════════════════════════════════════════════
-// No se trata de adelantarle dinero a Hacienda — eso es prestárselo sin interés
-// durante año y medio. Se trata de saber que ese pago viene, tenerlo apartado
-// mentalmente y no contarlo como ahorro disponible.
 function fiscalCfg(){
   cfg.fiscal=cfg.fiscal||{prev:[]};
   cfg.fiscal.prev=cfg.fiscal.prev||[];
   return cfg.fiscal;
 }
 function fiscalPagos(){
-  // pagos ya hechos a Hacienda, para deducir el patrón
   const cats=Object.entries(cfg.customCats||{}).filter(([k,v])=>/impuesto|hacienda|tribut/i.test(v)).map(([k])=>k);
-  const comp=compExpenseIds();   // v163 · un pago que Hacienda te devolvió y has compensado tampoco
+  const comp=compExpenseIds();
   return expenseLog.filter(x=>cats.includes(x.cat)&&(Number(x.amt)||0)>400&&!comp.has(x.id)
-      &&!((typeof pendDev==='function')&&pendDev(x)>0))   // un duplicado reclamado no es tu carga fiscal
+      &&!((typeof pendDev==='function')&&pendDev(x)>0))
     .sort((a,b)=>String(a.date).localeCompare(String(b.date)));
 }
-// En España la declaración se puede fraccionar 60% en junio y 40% en noviembre.
-// Si el histórico encaja con ese reparto, el 40% pendiente es previsible.
 function fiscalDetecta(){
   const P=fiscalPagos(), out=[];
   const porAnio={};
@@ -13165,7 +11007,6 @@ function fiscalDetecta(){
   });
   const hoy=todayISO(), anio=hoy.slice(0,4);
   const esteAnio=porAnio[anio]||[];
-  // ¿hay un pago de junio que parezca el 60% sin su 40% correspondiente?
   const jun=esteAnio.find(x=>x.date.slice(5,7)>='05'&&x.date.slice(5,7)<='07'&&x.amt>800);
   const nov=esteAnio.find(x=>x.date.slice(5,7)>='10'&&x.date.slice(5,7)<='12');
   if(patron&&jun&&!nov){
@@ -13173,26 +11014,18 @@ function fiscalDetecta(){
       concepto:'2º plazo declaración (40%)',importe:Math.round(jun.amt/0.6*0.4*100)/100,auto:true,
       nota:'En años anteriores fraccionaste 60/40. Si este año también, esto queda pendiente.'});
   }
-  // Próxima declaración. OJO: no se suman todos los pagos del año, porque el
-  // 40% pendiente pertenece a la MISMA declaración que el 60% ya pagado, y
-  // porque puede haber tributos distintos mezclados. Se reconstruye el total
-  // desde el primer plazo, que es lo único que se sabe con certeza.
   let ultTotal=null, ultAnio=null;
   anios.forEach(y=>{
     const p=porAnio[y];
     const primero=p.find(x=>x.date.slice(5,7)>='05'&&x.date.slice(5,7)<='07'&&x.amt>800);
     if(!primero)return;
     const segundo=p.find(x=>x.date.slice(5,7)>='10'&&x.date.slice(5,7)<='12'&&x.amt>400);
-    // si hay 2º plazo y suma 60/40, el total es la suma; si no, se extrapola
     let t;
     if(segundo&&Math.abs(primero.amt/(primero.amt+segundo.amt)-0.6)<0.03) t=primero.amt+segundo.amt;
     else if(patron) t=primero.amt/0.6;
     else t=primero.amt;
     ultTotal=Math.round(t*100)/100; ultAnio=y;
   });
-  // v121 · Si hay nóminas suficientes esto deja de ser "lo mismo que el año
-  // pasado": se reconstruye la declaración entera —ventas de acciones
-  // incluidas— y el heurístico 60/40 queda solo como red de seguridad.
   let calculada=false;
   try{
     fiscalAniosPendientes().forEach(a=>{
@@ -13224,14 +11057,9 @@ function fiscalPrevisiones(){
   return [...manual,...auto].filter(x=>x.fecha>=hoy)
     .sort((a,b)=>String(a.fecha).localeCompare(String(b.fecha)));
 }
-// Dos cosas distintas que no deben mezclarse:
-//   · la carga fiscal ANUAL recurrente → se reparte entre 12 y es lo que se
-//     descuenta de la tasa de ahorro
-//   · los pagos INMINENTES → no son una tasa, son dinero que necesitas pronto
 function fiscalProvisionMensual(){
   const hoy=todayISO();
   const P=fiscalPrevisiones();
-  // la declaración anual es la carga recurrente; el resto son puntuales
   const anual=P.filter(p=>/declaraci/i.test(p.concepto)&&!/plazo/i.test(p.concepto))
     .reduce((s,p)=>s+(Number(p.importe)||0),0);
   const det=P.map(p=>{
@@ -13271,21 +11099,12 @@ function fiscalDel(id){
   else {c.ocultas=c.ocultas||[]; c.ocultas.push(id);}
   save(); renderAhorro();
 }
-
-// ─── Las cuatro tasas de ahorro ─────────────────────────────────────
-// Se separan dos ejes distintos que antes estaban mezclados:
-//   · recurrente / no recurrente  → qué ingresos se repetirán
-//   · bruto / neto de provisión   → qué parte ya está comprometida
 function tasasAhorro(){
   const P=(typeof ahorroPartido==='function')?ahorroPartido():null;
   const R=(typeof ahorroReal12==='function')?ahorroReal12():null;
   if(!P||!R)return null;
   const ing=R.meses.reduce((s,x)=>s+x.income,0);
   const noRecIng=P.noRec;
-  // v171 · Los 12 meses ya incluyen la renta que pagaste en ellos: es un gasto
-  // más. Restar además la del año siguiente la contaba dos veces. Se devuelve la
-  // pagada y se aparta la de un año normal: la prevista sin lo que viene de vender
-  // acciones ni de los atrasos, que tampoco están en este ahorro.
   let prov=fiscalProvisionMensual().mensual*R.n;
   try{
     const pag=fiscalPagos().filter(x=>{const m=String(x.date||'').slice(0,7);return m>=R.desde&&m<=R.hasta;})
@@ -13309,21 +11128,6 @@ function tasasAhorro(){
     ahoTotalMes:P.total/R.n
   };
 }
-
-
-// ════════════════════════════════════════════════════════════════════
-// v129 · QUÉ PARTE DE TU AHORRO NO SE VA A REPETIR
-// ════════════════════════════════════════════════════════════════════
-// Un ahorro de X € del que Y € son una sentencia cobrada una vez no
-// es el mismo ahorro que X € de nómina. El primero no dice nada sobre el
-// mes que viene. La app ya sabía distinguirlos, pero solo lo contaba en la
-// pestaña de Ahorro: en el dashboard, en el histórico y en Consultas salía la
-// cifra pelada. Ahora la nota acompaña al número esté donde esté.
-//
-// Extraordinario es únicamente lo que TÚ marcas como no recurrente, o lo que
-// se deduce del desglose de una nómina (una regularización por sentencia, unos
-// atrasos). Las pagas extra y la productividad NO lo son: son tu sueldo
-// repartido de forma desigual y vuelven todos los años.
 function ahorroExtra(fromM,toM){
   const R=(typeof ahorroRango==='function')?ahorroRango(fromM,toM):null;
   if(!R)return null;
@@ -13334,12 +11138,9 @@ function ahorroExtra(fromM,toM){
     marcadosIng:R.marcadosIng||[], marcadosGas:R.marcadosGas||[],
     pct:R.aho>0?neto/R.aho:0};
 }
-// Rango de meses de un periodo de fechas suelto (para Consultas y similares)
 function _mesesDe(from,to){
   return {f:String(from||'').slice(0,7)||'0000-01', t:String(to||'').slice(0,7)||'9999-12'};
 }
-// La nota, en una línea. Es la misma frase en todas las pantallas a propósito:
-// si cambia el sitio pero no el texto, se reconoce de un vistazo.
 function ahorroExtraNota(fromM,toM,opt){
   opt=opt||{};
   const E=ahorroExtra(fromM,toM);
@@ -13359,25 +11160,12 @@ function ahorroExtraNota(fromM,toM,opt){
     '. Sin eso, el ahorro ordinario son <strong>'+fmt(Math.round(E.ahoOrd))+'€</strong>'+
     (det.length?'. Viene de: '+det.join(' · '):'')+'.';
 }
-// Versión corta, para los sitios donde solo cabe un renglón
 function ahorroExtraCorta(fromM,toM){
   const E=ahorroExtra(fromM,toM);
   if(!E||!E.hay)return '';
   return (E.neto>0?'incluye ':'descontado ')+fmt(Math.abs(Math.round(E.neto)))+'€ extraordinario · ordinario '+
     fmt(Math.round(E.ahoOrd))+'€';
 }
-
-// ════════════════════════════════════════════════════════════════════
-// v129 · LO QUE HA CRECIDO TU DINERO EN EL PERIODO
-// ════════════════════════════════════════════════════════════════════
-// El ahorro solo cuenta lo que entra y sale de la cuenta. Pero tu dinero
-// también crece sin que tú hagas nada: las acciones que vendes con plusvalía
-// y los fondos que se revalorizan. Esta casilla suma las tres cosas, que es
-// la respuesta a "¿cuánto he ganado en total este periodo?".
-//
-// Ojo con lo que NO incluye: lo que han subido o bajado las acciones que
-// sigues teniendo sin vender. Eso está en Análisis, y se dice aquí abajo
-// para que no se busque una cuadratura que no existe.
 function crecimientoPeriodo(from,to){
   const M=_mesesDe(from,to);
   const E=ahorroExtra(M.f,M.t);
@@ -13398,12 +11186,11 @@ function crecimientoPeriodo(from,to){
   let latente=null;
   try{
     const A=stkBloquePeriodo(from,to);
-    if(A)latente=A.ben-plus;   // lo que se movió sin vender
+    if(A)latente=A.ben-plus;
   }catch(e){fallo('A',e)}
   const total=aho+plus+(fondos?fondos.ben:0);
   return {aho,extra:E,plus,nVentas,fondos,latente,total};
 }
-
 function renderFiscal(){
   const box=document.getElementById('fiscal-body'); if(!box)return;
   const T=tasasAhorro(), PR=fiscalPrevisiones(), PM=fiscalProvisionMensual();
@@ -13432,11 +11219,9 @@ function renderFiscal(){
       '. Esto no es una tasa mensual, es dinero que necesitas tener disponible. '+
       'No se reparte entre doce: se comprueba que lo tienes.</div>';
   }
-  // v121 · la declaración desmontada pieza a pieza, antes de la lista de pagos
   try{ h+=iptAvisoHTML(); }catch(e){ console.warn('iptAviso',e); }
   try{ h+=previsionRentaHTML(); }catch(e){ console.warn('previsionRenta',e); }
   try{ h+=cotejoHTML(); }catch(e){ console.warn('cotejo',e); }
-
   h+='<div style="font-size:12px;font-weight:700;margin:.2rem 0 .4rem;display:flex;justify-content:space-between;align-items:center">'+
     '<span>Impuestos que vienen</span>'+
     '<button type="button" class="btn-xs" onclick="fiscalAdd()">+ Añadir previsión</button></div>';
@@ -13468,19 +11253,6 @@ function renderFiscal(){
   box.innerHTML=h;
   markScrollables(box);
 }
-
-
-// ════════════════════════════════════════════
-// v107 · DINERO QUE PAGASTE PERO TE DEBEN
-// ════════════════════════════════════════════
-// Faltaba un concepto entero: un gasto que salió de tu cuenta pero que no es
-// tuyo porque te lo van a devolver. El caso que lo destapó: pagaste tu renta
-// entera a mano (X€) porque la domiciliación no se cargó a tiempo, y al
-// día siguiente Hacienda cobró igualmente el primer plazo. Ese importe está
-// reclamado. Contarlo como gasto hunde tu ahorro y no figura como lo que es:
-// dinero que te deben.
-// Es distinto de "reembolsos", que casa un cobro YA recibido con sus gastos.
-// Aquí el cobro todavía no ha llegado.
 function pendDev(x){
   if(!x||!x.pendDev)return 0;
   if(x.pendDev.cobrado)return 0;
@@ -13519,7 +11291,6 @@ function pendDevQuitar(id){
   const x=expenseLog.find(e=>e.id===id); if(!x)return;
   delete x.pendDev; save(); renderAll(); toast('Vuelve a contar como gasto tuyo');
 }
-
 function renderPendDev(){
   const box=document.getElementById('penddev-body'); if(!box)return;
   const L=pendDevLista(), T=pendDevTotal();
@@ -13569,60 +11340,8 @@ function pendDevBuscar(){
         '<a href="#" onclick="event.preventDefault();pendDevMarcar(\''+x.id+'\')" style="color:var(--navy);text-decoration:none">marcar</a></div>').join('')
     : '<span style="color:var(--faint);font-size:10.5px">Sin resultados.</span>';
 }
-
-
-
-// ════════════════════════════════════════════════════════════════════
-// v112 · JUBILACIÓN: SIMULADOR AÑO A AÑO
-// ════════════════════════════════════════════════════════════════════
-// Todas las cifras están verificadas a agosto de 2026 y son editables:
-// cuando cambie el Presupuesto o se publique la revalorización real, la
-// corriges y todo lo posterior se recalcula.
-//
-// Lo que hay detrás de cada número:
-//   · Escala del art. 31.1 del RDLeg 670/1987 (texto refundido de Clases Pasivas)
-//   · Fórmula del art. 31.2 para carrera en dos cuerpos (C2 → C1)
-//   · Arrastre de fracciones del art. 31.3
-//   · Haberes reguladores 2026 del RD 241/2026, anexo III
-//   · Jubilación forzosa a los 65 (art. 28.2.a) — en Clases Pasivas NO se retrasa a 67
-//   · Voluntaria: 60 años + 30 de servicio (art. 28.2.b), sin coeficientes reductores
-//   · Carencia mínima de 15 años (art. 29)
-//   · Prolongación hasta los 70 (art. 67.3 TREBEP), previa autorización
-//   · Complemento por demora: 4 puntos por año completo pasados los 65
-//     (DA 17ª del RDLeg 670/1987, añadida por la Ley 21/2021, que extiende
-//      a Clases Pasivas el art. 210.2 LGSS)
-//   · IPT del Régimen General: 55% de la base reguladora; el incremento del
-//     20% (art. 196.2 LGSS y art. 6 del Decreto 1646/1972) sube al 75%, exige
-//     55 años cumplidos y QUEDA EN SUSPENSO MIENTRAS TRABAJES.
-
-
-// ════════════════════════════════════════════════════════════════════
-// v113 · IRPF SOBRE LAS PENSIONES
-// ════════════════════════════════════════════════════════════════════
-// Una pensión es rendimiento del trabajo y tributa como tal. Ni la de Clases
-// Pasivas ni la IPT están exentas: solo lo están la incapacidad ABSOLUTA y la
-// gran invalidez (art. 7.f LIRPF). Así que el bruto de la ficha anterior no es
-// lo que te llega al banco.
-//
-// El cálculo que se hace aquí es el de la DECLARACIÓN, no el de la retención:
-//   íntegro − 2.000 € de otros gastos (art. 19.2)
-//           − reducción del art. 20 (si el rendimiento es bajo)
-//   = base liquidable
-//   cuota = escala(base) − escala(mínimo personal y familiar), por las dos
-//           mitades: la estatal y la de tu comunidad
-// Es la cifra que de verdad acabas pagando por el año, que es lo que importa
-// para planificar. La retención mensual es otra cosa y casi nunca coincide.
-
-// Escala general ESTATAL — art. 63.1 LIRPF (la mitad estatal)
 const IRPF_ESTATAL=[[0,0.095],[12450,0.12],[20200,0.15],[35200,0.185],[60000,0.225],[300000,0.245]];
-// Escalas AUTONÓMICAS. Editables desde la ficha: cambian con cada presupuesto
-// autonómico y conviene comprobarlas el año que vayas a jubilarte de verdad.
 const IRPF_AUTON={
-  // v122 · CORREGIDA. La escala que había aquí (8,8 / 11,7 / 14,6 / 17 / 19,4...)
-  // era de una versión anterior de la Ley 13/1997 y se quedaba corta en todos
-  // los tramos. Contrastada casilla a casilla con la declaración de 2025:
-  // base liquidable X → Y (casilla 0529) y mínimo → cuota
-  // (casilla 0531). Las dos salen exactas con estos tipos.
   'Comunitat Valenciana':[[0,0.09],[12000,0.12],[22000,0.15],[32000,0.175],[42000,0.20],
     [52000,0.225],[62000,0.25],[72000,0.265],[100000,0.275],[150000,0.285],[200000,0.295]],
   'Región de Murcia':[[0,0.095],[12450,0.112],[20200,0.133],[34000,0.179],[60000,0.225]],
@@ -13632,10 +11351,6 @@ const IRPF_AUTON={
     [53407.20,0.215],[90000,0.235],[120000,0.245],[175000,0.255]],
   'Escala estatal duplicada':[[0,0.095],[12450,0.12],[20200,0.15],[35200,0.185],[60000,0.225],[300000,0.245]]
 };
-// v169 · La escala autonómica cambia con los años. La valenciana bajó con la
-// Ley 5/2026 de la Generalitat (31/7/2026, DOGV 10/8/2026) para TODO 2026 y
-// vuelve a bajar en 2027. Cada escala rige desde su año; IRPF_AUTON es la de
-// antes. Los mínimos autonómicos no cambian.
 const IRPF_AUTON_ANIOS={
   'Comunitat Valenciana':[
     [2026,[[0,0.088],[12000,0.117],[22000,0.146],[32000,0.17],[42000,0.194],
@@ -13644,11 +11359,6 @@ const IRPF_AUTON_ANIOS={
       [52000,0.218],[62000,0.243],[72000,0.26],[100000,0.2725],[150000,0.2825],[200000,0.2925]]]
   ]
 };
-// Hasta qué año están revisadas las tablas fiscales (escalas, ITP, AJD). Cada
-// enero de un año posterior, «Te toca» avisa de que hay que repasarlas.
-// v173 · 2027 revisado: la escala estatal y el ITP y el AJD valencianos siguen
-// igual; la autonómica de 2027 ya estaba. El Real Decreto-ley 38/2026 solo
-// cambia la deducción de quien gana menos de 23.171,89 € y no tiene otras rentas.
 const TABLAS_FISCALES_ANIO=2027;
 function escalaAuton(ccaa,anio){
   const y=Number(anio)||Number(todayISO().slice(0,4));
@@ -13656,17 +11366,11 @@ function escalaAuton(ccaa,anio){
   if(H){ let e=null; H.forEach(([desde,esc])=>{ if(y>=desde)e=esc; }); if(e)return e; }
   return IRPF_AUTON[ccaa]||IRPF_AUTON['Escala estatal duplicada'];
 }
-// Mínimo del contribuyente — art. 57 LIRPF
 const IRPF_MIN_BASE=5550, IRPF_MIN_65=1150, IRPF_MIN_75=1400;
-// Mínimo por discapacidad del contribuyente — art. 60 LIRPF.
-// Un pensionista con IPT reconocida tiene acreditado el 33% de oficio
-// (art. 60.3 LIRPF): no hace falta certificado del IMSERSO.
 const IRPF_MIN_DISC={0:0,33:3000,65:9000};
-const IRPF_MIN_DISC_ASIST=3000;      // movilidad reducida o grado ≥65%
-const IRPF_GASTOS=2000;              // art. 19.2.f
-// Comunidades que suben su propio mínimo personal y familiar
+const IRPF_MIN_DISC_ASIST=3000;
+const IRPF_GASTOS=2000;
 const IRPF_MIN_AUTON_FACTOR={'Comunitat Valenciana':1.10};
-
 function irpfEscalaCuota(base,escala){
   let c=0;
   for(let i=0;i<escala.length;i++){
@@ -13677,10 +11381,6 @@ function irpfEscalaCuota(base,escala){
   }
   return c;
 }
-// Reducción del art. 20 LIRPF. A partir de cierto rendimiento se agota, así que
-// con una pensión media no resta nada; se incluye por si el escenario es bajo.
-// v169 · Con los tres tramos del art. 20 (RDL 4/2024, desde 2024). Antes
-// faltaba el tercero y entre 17.673,52 € y 19.747,50 € restaba de menos.
 function irpfRedTrabajo(rn){
   if(rn<=14852)return 7302;
   if(rn<=17673.52)return 7302-1.75*(rn-14852);
@@ -13689,21 +11389,14 @@ function irpfRedTrabajo(rn){
 }
 function irpfCalc(brutoAnual,edad,opt){
   opt=opt||{};
-  const escAut=escalaAuton(opt.ccaa,opt.anio);      // v169 · la del año del cálculo
+  const escAut=escalaAuton(opt.ccaa,opt.anio);
   const bruto=Math.max(0,Number(brutoAnual)||0);
-  // v114 · Un funcionario en activo deduce además sus cotizaciones (derechos
-  // pasivos y MUFACE, art. 19.2.a) y, si tiene discapacidad reconocida, 3.500€
-  // más de otros gastos (7.750€ con grado ≥65% o movilidad reducida,
-  // art. 19.2.f). Ese incremento es SOLO para trabajadores activos: en cuanto
-  // te jubilas desaparece, y por eso el neto de la pensión cae más de lo que
-  // parece por la simple bajada del bruto.
   const cotiz=Math.max(0,Number(opt.cotizaciones)||0);
   const gastosExtra=Math.max(0,Number(opt.gastosExtra)||0);
   const gastos=IRPF_GASTOS+gastosExtra;
   const rnPrevio=Math.max(0,bruto-cotiz-gastos);
   const red=irpfRedTrabajo(rnPrevio);
   const baseLiq=Math.max(0,rnPrevio-red);
-  // mínimo personal y familiar
   const disc=IRPF_MIN_DISC[opt.discapacidad||0]||0;
   const asist=opt.asistencia?IRPF_MIN_DISC_ASIST:0;
   let minEstatal=IRPF_MIN_BASE+((edad>=65)?IRPF_MIN_65:0)+((edad>=75)?IRPF_MIN_75:0)+disc+asist;
@@ -13716,70 +11409,29 @@ function irpfCalc(brutoAnual,edad,opt){
   return {bruto,cotiz,gastos,gastosExtra,red,baseLiq,minEstatal,minAuton,disc,asist,
     cuotaEst,cuotaAut,cuota,neto,
     tipoMedio:bruto>0?cuota/bruto:0,
-    // marginal: lo que te costaría el siguiente euro
     marginal:(function(){const a=irpfEscalaCuota(baseLiq,IRPF_ESTATAL)+irpfEscalaCuota(baseLiq,escAut);
       const b=irpfEscalaCuota(baseLiq+100,IRPF_ESTATAL)+irpfEscalaCuota(baseLiq+100,escAut);
       return (b-a)/100;})()};
 }
-// ════════════════════════════════════════════════════════════════════
-// v121 · PREVISIÓN AFINADA DE LA DECLARACIÓN DE LA RENTA
-// ════════════════════════════════════════════════════════════════════
-// Hasta v120 la previsión decía, en el fondo, "lo mismo que pagaste el año
-// pasado". Eso ignora justo lo que más duele: NADIE retiene por las ventas
-// de acciones. Vendes con plusvalía en mayo, cobras el importe entero, te
-// lo gastas o lo reinviertes, y catorce meses después Hacienda te pasa la
-// factura del 19-21% que nunca se apartó.
-//
-// Aquí se reconstruye la declaración completa con lo que la app ya sabe:
-//   · nóminas cobradas + proyección de las que faltan hasta diciembre,
-//     hecha por COMPONENTES (lo fijo se repite; lo variable —productividad,
-//     pagas extra, atrasos— se estima por el mismo mes del año anterior)
-//   · la IPT, que es rendimiento del trabajo de un SEGUNDO pagador: cada
-//     pagador retiene como si fuera el único, y por eso siempre sale a pagar
-//   · intereses y dividendos → base del ahorro
-//   · ganancias y pérdidas por venta de acciones (FIFO) → base del ahorro
-//   · las retenciones que ya te han practicado
-// La diferencia es dinero que ya debes, aunque todavía esté en tu cuenta.
-
-// Escala del ahorro. El tramo superior subió al 30% con la Ley 7/2024.
 const IRPF_AHORRO=[[0,0.19],[6000,0.21],[50000,0.23],[200000,0.27],[300000,0.30]];
-
-// Componentes de nómina que se cobran todos los meses. Todo lo demás
-// (productividad, pagas extra, atrasos, regularizaciones) es variable.
 const NOM_FIJOS=/sueldo base|trienio|complemento destino|complemento espec|objetivos a cuenta/;
-// Atrasos que vienen de una sentencia o de varios años: candidatos a la
-// reducción del 30% por rendimiento irregular (art. 18.2 LIRPF).
 const NOM_IRREGULAR=/sent(encia|\.)|retroactiv|atrasos? de (19|20)\d\d/;
-
 function fiscalNorm(s){
   return String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim();
 }
-// Descompone una nómina en lo que se repite y lo que no.
 function fiscalNomPartes(n){
   const nd=n.nd||{}, dev=nd.devengos||[];
   let fijo=0, varia=0, irreg=0, atr=0;
   dev.forEach(c=>{
     const a=Number(c.amount)||0, nm=fiscalNorm(c.name);
     if(NOM_FIJOS.test(nm)) fijo+=a; else varia+=a;
-    if(NOM_IRREGULAR.test(nm)) irreg+=a; else if(/atraso|regulariz/.test(nm)) atr+=a;   // v173
+    if(NOM_IRREGULAR.test(nm)) irreg+=a; else if(/atraso|regulariz/.test(nm)) atr+=a;
   });
-  if(!dev.length) fijo=Number(nd.total_dev)||0;   // nómina sin desglose
+  if(!dev.length) fijo=Number(nd.total_dev)||0;
   const irpf=Number(nd.irpf_importe)||0;
-  const cot=Math.max(0,(Number(nd.total_ded)||0)-irpf);   // MUFACE + derechos pasivos
+  const cot=Math.max(0,(Number(nd.total_ded)||0)-irpf);
   return {fijo,varia,irreg,atr,total:fijo+varia,irpf,cot,pct:Number(nd.irpf_pct)||0};
 }
-
-// ── Rendimientos del trabajo: nóminas reales + proyección ────────────
-// La proyección no extrapola el total del mes (que sube y baja con las
-// extras): repite lo fijo y estima lo variable con el mismo mes del año
-// anterior, reescalado por lo que ha subido el sueldo. Así diciembre sale
-// con su paga extra y noviembre no.
-// v170 · Las nóminas con desglose que están en tus ingresos pero no en el
-// histórico (las que llegaron en PDF antes que el extracto y luego se juntaron
-// con el cobro del banco) se quedaban fuera de la previsión de la renta, que
-// las estimaba «como el año pasado». Aquí entran las de los meses que el
-// histórico no tiene; los que sí tiene no se tocan (un mes puede estar
-// partido a mano en dos apuntes).
 function nomHistFiscal(){
   const H=((typeof NOM_HIST==='function')?NOM_HIST():[]).slice();
   const hay=new Set(H.map(x=>String(x.ym||x.date||'').slice(0,7)));
@@ -13801,32 +11453,29 @@ function fiscalTrabajo(anio){
   const est=delAnio(anio).slice().sort((a,b)=>String(a.ym).localeCompare(String(b.ym)));
   const ant=delAnio(anio-1);
   if(!est.length&&!ant.length)return null;
-
   let real=0, retReal=0, cotReal=0, irregReal=0, retIrregReal=0;
   let fijoUlt=0, ymUlt='', pctUlt=0, ymPct='';
   const mesesConDato=new Set();
   est.forEach(n=>{
     const P=fiscalNomPartes(n), mm=String(n.ym||'').slice(5,7);
     real+=P.total; retReal+=P.irpf; cotReal+=P.cot; irregReal+=P.irreg;
-    if(P.irreg>0&&P.total>0)retIrregReal+=P.irpf*Math.min(1,P.irreg/P.total);   // v171
+    if(P.irreg>0&&P.total>0)retIrregReal+=P.irpf*Math.min(1,P.irreg/P.total);
     if(mm)mesesConDato.add(mm);
     if(P.fijo>0&&String(n.ym)>=ymUlt){ fijoUlt=P.fijo; ymUlt=String(n.ym); }
     if(P.pct>0&&P.fijo>0&&String(n.ym)>=ymPct){ pctUlt=P.pct; ymPct=String(n.ym); }
   });
-  // Agrupa el año anterior por mes para tener el patrón estacional
   const patron={};
   ant.forEach(n=>{
     const mm=String(n.ym||'').slice(5,7); if(!mm)return;
     const P=fiscalNomPartes(n);
     const p=patron[mm]=patron[mm]||{fijo:0,varia:0,cot:0};
-    p.fijo+=P.fijo; p.varia+=P.varia-P.irreg-P.atr; p.cot+=P.cot;   // v173 · sin sentencias ni atrasos: no se repiten
+    p.fijo+=P.fijo; p.varia+=P.varia-P.irreg-P.atr; p.cot+=P.cot;
   });
   const hoy=todayISO();
   const anioHoy=Number(hoy.slice(0,4));
   const cerrado=anio<anioHoy;
   let proy=0, cotProy=0, retProy=0;
   const detProy=[];
-  // v173 · también en el año recién cerrado, mientras falten nóminas suyas: si no, el 1 de enero la renta bajaba de golpe
   if(fijoUlt>0&&(!cerrado||mesesConDato.size<12)){
     for(let m=1;m<=12;m++){
       const mm=String(m).padStart(2,'0');
@@ -13848,8 +11497,6 @@ function fiscalTrabajo(anio){
     irreg:irregReal, retIrreg:retIrregReal, meses:mesesConDato.size, detProy, cerrado,
     ultimoMes:ymUlt};
 }
-
-// ── IPT: segundo pagador, 12 mensualidades sin extras ────────────────
 function fiscalIPT(anio){
   anio=Number(anio);
   const L=(typeof incomeLog!=='undefined'?incomeLog:[])
@@ -13860,21 +11507,9 @@ function fiscalIPT(anio){
   const cerrado=anio<Number(hoy.slice(0,4));
   const ult=L.length?(Number(L[L.length-1].amt)||0):0;
   const pagas=(typeof iptNumPagas==='function')?iptNumPagas():14;
-  const restantes=(cerrado&&L.length<pagas-3)?0:Math.max(0,pagas-L.length);   // v173 · la paga de diciembre que aún no se ha importado
+  const restantes=(cerrado&&L.length<pagas-3)?0:Math.max(0,pagas-L.length);
   return {cobrado,n:L.length,ult,proy:ult*restantes,total:cobrado+ult*restantes,cerrado};
 }
-
-// ── Rendimientos del capital mobiliario ──────────────────────────────
-// Solo 'rend' (intereses) y 'dividendo'. 'otro2' son bizums y devoluciones:
-// no son renta y meterlos aquí inflaría la factura.
-// v169 · Los apuntes de XTB y del estado de cuenta de DEGIRO traen el bruto
-// (bruto), la retención española (ret) y la del país de la empresa (retExt).
-// Lo que cuenta para Hacienda es el BRUTO. La retención española se descuenta
-// tal cual; la extranjera no es española: da derecho a la deducción por doble
-// imposición internacional, como mucho el 15 % del bruto (lo que fijan los
-// convenios). Los apuntes sin ese detalle (los intereses que llegan por el
-// banco) siguen como antes: se supone la retención del 19 %. Solo se proyecta
-// el resto del año para los intereses, que llegan cada mes.
 function fiscalCapMob(anio){
   anio=Number(anio);
   const L=(typeof incomeLog!=='undefined'?incomeLog:[])
@@ -13897,8 +11532,6 @@ function fiscalCapMob(anio){
   });
   return {cobrado,proy,total:cobrado+proy,n:L.length,meses,cerrado,dividendos:div,retEs,retExt,ddi,sinDato};
 }
-
-// ── Ganancias y pérdidas por venta de acciones ───────────────────────
 function fiscalGanancias(anio){
   anio=String(anio);
   if(typeof recomputeAllStockGains==='function'){try{recomputeAllStockGains();}catch(e){fallo('recomputeAllStockGains',e)}}
@@ -13907,7 +11540,6 @@ function fiscalGanancias(anio){
     .map(t=>({date:t.date,
       nombre:t.stockName||((cfg.stocks||[]).find(s=>s.id===t.stockId)||{}).name||t.stockId||'?',
       importe:Number(t.total)||0, coste:Number(t.costBasis)||0,
-      // v169 · lo que cuenta para Hacienda, con la regla de los dos meses
       real:Number(t.gainLoss)||0, aplazada:Number(t.perdidaAplazada)||0, integrada:Number(t.perdidaIntegrada)||0,
       pl:Math.round(((Number(t.gainLoss)||0)+(Number(t.perdidaAplazada)||0)+(Number(t.perdidaIntegrada)||0))*100)/100}))
     .sort((a,b)=>String(a.date).localeCompare(String(b.date)));
@@ -13916,14 +11548,6 @@ function fiscalGanancias(anio){
   const aplazadas=ops.reduce((s,o)=>s+o.aplazada,0), integradas=ops.reduce((s,o)=>s+o.integrada,0);
   return {ops,gan,per,neto:gan+per,n:ops.length,aplazadas,integradas};
 }
-
-// ── La declaración entera ────────────────────────────────────────────
-// ─── v171 · Planes de pensiones ─────────────────────────────────────
-// Un plan de pensiones se guarda como un fondo más (valor liquidativo,
-// participaciones, aportaciones) con tipo 'pp'. Lo que cambia es Hacienda: lo
-// que aportas reduce la base general del año en que sale de tu cuenta, y lo
-// que rescates tributará como sueldo. Y no es dinero disponible: no se saca
-// hasta la jubilación o hasta que cada aportación cumpla diez años.
 function esPP(f){ return !!(f&&f.tipo==='pp'); }
 function ppIds(){ return new Set((cfg.funds||[]).filter(esPP).map(f=>f.id)); }
 function ppAportaciones(anio){
@@ -13941,8 +11565,6 @@ function addPlanPensiones(nombre,importe,fecha){
   save();
   return id;
 }
-// ¿Pagas la renta en dos plazos? Lo dicen tus pagos: un año con el primero
-// cerca del 60 % del total.
 function fiscalPatron6040(){
   const porAnio={};
   fiscalPagos().forEach(x=>{(porAnio[x.date.slice(0,4)]=porAnio[x.date.slice(0,4)]||[]).push(x);});
@@ -13957,38 +11579,24 @@ function fiscalRenta(anio,opt){
   const pc=(typeof pensionCfg==='function')?pensionCfg():{};
   const fc=(typeof fiscalCfg==='function')?fiscalCfg():{};
   const ccaa=pc.ccaa||'Comunitat Valenciana';
-  const escAut=escalaAuton(ccaa,anio);              // v169 · la de ese ejercicio
+  const escAut=escalaAuton(ccaa,anio);
   const disc=(opt.disc!=null)?Number(opt.disc):(Number(pc.discapacidad)||0);
-  // edad a 31 de diciembre del ejercicio
   let edad=0;
   if(pc.nacimientoFecha){
     edad=anio-Number(String(pc.nacimientoFecha).slice(0,4));
   }
-
-  // ── Base imponible general ──
   const trabIntegro=T.total+I.total;
-  // Reducción del 30% por rendimiento irregular (art. 18.2). No se aplica
-  // sola: hay que pedirla. Por eso viene desactivada y se ve lo que ahorra.
   const irregBase=Math.min(T.irreg,300000);
   const redIrreg=fc.irregular?irregBase*0.30:0;
   const cotiz=T.cot;
-  // art. 19.2.f: 3.500 € más de gastos si eres trabajador ACTIVO con
-  // discapacidad ≥33% (7.750 € con ≥65% o movilidad reducida). Desaparece
-  // en cuanto te jubilas.
   const gastoDisc=disc>=65?7750:(disc>=33?3500:0);
   const gastos=IRPF_GASTOS+gastoDisc;
   const rnPrevio=Math.max(0,trabIntegro-redIrreg-cotiz-gastos);
   const redTrab=irpfRedTrabajo(rnPrevio);
   const baseGenImp=Math.max(0,rnPrevio-redTrab);
-  // v171 · Aportaciones a planes de pensiones (arts. 51 y 52): reducen la base
-  // general, con el menor de 1.500 € y el 30 % de los rendimientos netos del trabajo.
   const aportPP=(typeof ppAportaciones==='function')?ppAportaciones(anio):0;
   const redPP=Math.max(0,Math.min(aportPP,1500,0.30*rnPrevio,baseGenImp));
   const baseGen=baseGenImp-redPP;
-
-  // ── Base imponible del ahorro ──
-  // art. 49: si las pérdidas superan a las ganancias, el exceso compensa
-  // hasta el 25% del saldo positivo de rendimientos; el resto, 4 años.
   const rcm=Math.max(0,K.total), gp=G.neto;
   let baseAho, gpPendiente=0;
   if(gp>=0){ baseAho=rcm+gp; }
@@ -13997,9 +11605,6 @@ function fiscalRenta(anio,opt){
     baseAho=Math.max(0,rcm-compens);
     gpPendiente=gp+compens;
   }
-
-  // ── Mínimo personal y familiar ──
-  // Reduce primero la base general; lo que sobre, la del ahorro (art. 56/66).
   const minEst=IRPF_MIN_BASE+(IRPF_MIN_DISC[disc]||0)+
     ((edad>=65)?IRPF_MIN_65:0)+((edad>=75)?IRPF_MIN_75:0);
   const fAut=IRPF_MIN_AUTON_FACTOR[ccaa]||1;
@@ -14007,54 +11612,33 @@ function fiscalRenta(anio,opt){
   const minGenEst=Math.min(minEst,baseGen), minGenAut=Math.min(minAut,baseGen);
   const minAhoEst=Math.min(Math.max(0,minEst-minGenEst),baseAho);
   const minAhoAut=Math.min(Math.max(0,minAut-minGenAut),baseAho);
-
   const cuotaGen=Math.max(0,irpfEscalaCuota(baseGen,IRPF_ESTATAL)-irpfEscalaCuota(minGenEst,IRPF_ESTATAL))
                 +Math.max(0,irpfEscalaCuota(baseGen,escAut)-irpfEscalaCuota(minGenAut,escAut));
   const minAhoMedio=(minAhoEst+minAhoAut)/2;
   const cuotaAho=Math.max(0,irpfEscalaCuota(baseAho,IRPF_AHORRO)-irpfEscalaCuota(minAhoMedio,IRPF_AHORRO));
-  // v171 · Lo que pone en la cuota la parte irregular (atrasos), por diferencia
-  // con la misma escala sin ella: sirve para separar lo que se repite cada año.
   const _cuotaGenDe=b=>{ const mE=Math.min(minEst,b), mA=Math.min(minAut,b);
     return Math.max(0,irpfEscalaCuota(b,IRPF_ESTATAL)-irpfEscalaCuota(mE,IRPF_ESTATAL))+Math.max(0,irpfEscalaCuota(b,escAut)-irpfEscalaCuota(mA,escAut)); };
   const porIrreg=Math.max(0,cuotaGen-_cuotaGenDe(Math.max(0,baseGen-Math.max(0,irregBase-redIrreg))));
-  // ── Deducciones autonómicas ──
-  // La app no puede deducirlas de tus movimientos (gastos de salud, alquiler,
-  // donativos, material escolar...), pero si el año pasado las hubo lo normal
-  // es que se repitan. Se arrastra la del último ejercicio declarado.
   const declPrev=(typeof fiscalDecl==='function')?fiscalDecl(anio-1):null;
   const deducAut=(fc.deducAuton!=null)?(Number(fc.deducAuton)||0)
     :((declPrev&&isFinite(Number(declPrev.deducAut)))?Number(declPrev.deducAut):0);
   const cuotaBruta=cuotaGen+cuotaAho;
-  // v169 · deducción por doble imposición internacional: lo que retuvo el país
-  // del dividendo, hasta el 15 % de su bruto y sin pasar de la cuota del ahorro
   const ddi=Math.min(Number(K.ddi)||0,cuotaAho);
   const cuota=Math.max(0,cuotaBruta-deducAut-ddi);
-
-  // ── Cuánto de la factura viene SOLO por vender acciones ──
-  // Se calcula por diferencia: la misma declaración sin esas ventas.
   const baseAhoSin=rcm;
   const minAhoSin=Math.min(minAhoMedio,baseAhoSin);
   const cuotaAhoSin=Math.max(0,irpfEscalaCuota(baseAhoSin,IRPF_AHORRO)-irpfEscalaCuota(minAhoSin,IRPF_AHORRO));
   const porVentas=Math.max(0,cuotaAho-cuotaAhoSin);
-
-  // ── Retenciones ──
   const retIPT=I.total*((Number(fc.iptRetPct)||0)/100);
-  // v169 · la retención española que de verdad consta; si un apunte no dice
-  // nada (los intereses de siempre), se supone la del 19 %
   const retCap=(Number(K.retEs)||0)+((Number(K.sinDato)||0)+(Number(K.proy)||0))*((fc.capRetPct==null?19:Number(fc.capRetPct)||0)/100);
   const retenciones=T.ret+retIPT+retCap;
   const resultado=cuota-retenciones;
-
-  // Fecha de pago y cuánto hay que apartar cada mes hasta entonces
   const fechaPago=(anio+1)+'-06-30';
   const hoy=todayISO();
   const mesesHasta=Math.max(1,Math.round((Date.parse(fechaPago)-Date.parse(hoy))/864e5/30.44));
-  // v171 · Si otros años la pagaste en dos plazos (60 % en junio y 40 % en
-  // noviembre), lo que hay que apartar cada mes sale de los dos plazos.
   const fracc=(typeof fiscalPatron6040==='function')&&fiscalPatron6040();
   const fecha2=(anio+1)+'-11-05';
   const mesesHasta2=Math.max(1,Math.round((Date.parse(fecha2)-Date.parse(hoy))/864e5/30.44));
-
   return {anio,T,I,K,G,ccaa,disc,edad,
     trabIntegro,irregBase,redIrreg,cotiz,gastos,gastoDisc,redTrab,baseGen,
     rcm,gp,baseAho,gpPendiente,
@@ -14068,42 +11652,18 @@ function fiscalRenta(anio,opt){
     tipoMedio:trabIntegro+baseAho>0?cuota/(trabIntegro+rcm+Math.max(0,gp)):0,
     dosPagadores:(T.total>0&&I.total>0)};
 }
-
-// Años cuya declaración todavía está por pagar: la del ejercicio en curso
-// (se paga en junio del siguiente) y, si aún no ha pasado el 30 de junio,
-// la del ejercicio anterior.
 function fiscalAniosPendientes(){
   const hoy=todayISO();
   const y=Number(hoy.slice(0,4)), out=[y];
   if(hoy.slice(5)<'07-01')out.unshift(y-1);
   return out;
 }
-
-
-
-
-// ════════════════════════════════════════════════════════════════════
-// v123 · PAGAS DE LA IPT QUE FALTAN POR REGISTRAR
-// ════════════════════════════════════════════════════════════════════
-// La IPT del Régimen General se cobra en 14 pagas: una al mes más dos
-// extraordinarias, en junio y en noviembre (art. 46 RD 2530/1970 y práctica
-// del INSS). Los extractos del banco a veces no llegan a importarse enteros,
-// y entonces desaparecen pagas que sí se cobraron.
-//
-// Esto no es un detalle estético. El cotejo con la declaración de 2025 lo
-// destapó: la casilla 0003 decía X € y la app solo tenía Y €.
-// El hueco, X €, son exactamente NUEVE pagas de Y €. Renta que
-// entró en la cuenta, que Hacienda tiene fichada, y que aquí no estaba: la
-// tasa de ahorro salía más baja de lo real y la previsión de la renta se
-// quedaba corta por el mismo importe.
 function iptNumPagas(){
   const fc=(typeof fiscalCfg==='function')?fiscalCfg():{};
   if(fc.iptPagas!=null)return Number(fc.iptPagas)||14;
   const pc=(typeof pensionCfg==='function')?pensionCfg():{};
   return Number(pc.iptPagas)||14;
 }
-// El calendario del año: un cobro cada mes y, si son 13 o 14 pagas, las
-// extraordinarias de junio y noviembre.
 function iptCalendario(){
   const pagas=iptNumPagas(), n={};
   for(let m=1;m<=12;m++)n[String(m).padStart(2,'0')]=1;
@@ -14121,14 +11681,12 @@ function _mediana(a){
   const s=a.slice().sort((x,y)=>x-y);
   return s[Math.floor(s.length/2)];
 }
-// Qué pagas faltan de un año. Solo mira meses que ya han pasado: lo que
-// todavía no ha llegado no falta, está por llegar.
 function iptFaltantes(anio){
   anio=Number(anio);
   const hoy=todayISO();
   const L=(typeof incomeLog!=='undefined'?incomeLog:[])
     .filter(x=>x.cat==='ipt'&&String(x.date||'').slice(0,4)===String(anio));
-  if(!L.length)return null;   // sin ninguna referencia del año no se inventa nada
+  if(!L.length)return null;
   const importe=_moda(L.map(x=>Math.round((Number(x.amt)||0)*100)/100));
   const dia=_mediana(L.map(x=>Number(String(x.date).slice(8,10))||22));
   if(!importe)return null;
@@ -14137,7 +11695,7 @@ function iptFaltantes(anio){
   const esp=iptCalendario(), falta=[];
   Object.keys(esp).sort().forEach(m=>{
     const fecha=anio+'-'+m+'-'+String(dia).padStart(2,'0');
-    if(fecha>hoy)return;                       // aún no le toca
+    if(fecha>hoy)return;
     for(let i=(hay[m]||0);i<esp[m];i++){
       falta.push({mes:m,fecha,importe,extra:i>0});
     }
@@ -14145,7 +11703,6 @@ function iptFaltantes(anio){
   return {anio,falta,importe,dia,registradas:L.length,
     total:Math.round(falta.reduce((s,f)=>s+f.importe,0)*100)/100};
 }
-// Todos los años con pagas pendientes de anotar
 function iptFaltantesTodos(){
   const anios=[...new Set((typeof incomeLog!=='undefined'?incomeLog:[])
     .filter(x=>x.cat==='ipt').map(x=>String(x.date||'').slice(0,4)))].filter(Boolean).sort();
@@ -14171,7 +11728,6 @@ function iptAnotar(anio){
   save(); renderAll();
   toast(F.falta.length+' pagas anotadas · '+fmt2(F.total)+'€');
 }
-
 function iptAvisoHTML(){
   let T=[];
   try{ T=iptFaltantesTodos(); }catch(e){ console.warn('iptFaltantes',e); return ''; }
@@ -14196,22 +11752,6 @@ function iptAvisoHTML(){
     '</div></div>';
   return h;
 }
-
-// ════════════════════════════════════════════════════════════════════
-// v122 · COTEJO CON LA DECLARACIÓN PRESENTADA
-// ════════════════════════════════════════════════════════════════════
-// La v121 intentaba adivinar si la declaración cuadraba comparando el
-// resultado con lo que se pagó, y se equivocó de mala manera: concluyó que
-// no se había aplicado la discapacidad cuando sí se había aplicado. El
-// error real estaba en otro sitio (la escala autonómica) y en que a la app
-// le faltaban ingresos.
-//
-// Adivinar no sirve. Lo que sirve es coger el PDF del modelo 100, meter
-// las casillas y cotejarlas una a una con lo que tiene la app. Entonces
-// aparecen dos cosas distintas, y las dos importan:
-//   · casillas que no cuadran → a la app le falta o le sobra información
-//   · el motor recalculado desde las casillas reales → si sale el mismo
-//     resultado que Hacienda, la previsión del año en curso es fiable
 const DECL_CASILLAS=[
   {k:'trabajo',   c:'0003', l:'Retribuciones dinerarias del trabajo', app:'trabajo'},
   {k:'cotiz',     c:'0013', l:'Cotizaciones (SS, MUFACE, derechos pasivos)', app:'cotiz'},
@@ -14226,11 +11766,7 @@ const DECL_CASILLAS=[
   {k:'retCap',    c:'0597', l:'Retenciones del capital mobiliario'},
   {k:'resultado', c:'0670', l:'Resultado de la declaración'}
 ];
-// v169 · Tu declaración ya presentada vive en tus datos (fiscal.decl): se apunta
-// en «Cotejo con la declaración» y viaja en tus copias. Ya no va precargada en
-// el código, que es público.
 const DECL_SEED={};
-
 function fiscalDecls(){
   const c=fiscalCfg();
   if(!c.decl){ c.decl=JSON.parse(JSON.stringify(DECL_SEED)); }
@@ -14252,10 +11788,6 @@ function declAdd(){
   if(!D[a.trim()])D[a.trim()]={};
   save(); renderAll();
 }
-
-// Recalcula la declaración PARTIENDO de las casillas declaradas. Si esto da
-// lo mismo que Hacienda, el motor es correcto y lo que falla (si falla) son
-// los datos que tiene la app.
 function irpfDesdeCasillas(D,ccaa,anio){
   const escAut=escalaAuton(ccaa,anio);
   const n=k=>Number(D[k])||0;
@@ -14268,7 +11800,6 @@ function irpfDesdeCasillas(D,ccaa,anio){
   const minAhoA=Math.min(Math.max(0,minA-minGenA),baseAho);
   const cuotaGenE=Math.max(0,irpfEscalaCuota(baseGen,IRPF_ESTATAL)-irpfEscalaCuota(minGenE,IRPF_ESTATAL));
   const cuotaGenA=Math.max(0,irpfEscalaCuota(baseGen,escAut)-irpfEscalaCuota(minGenA,escAut));
-  // el gravamen del ahorro va al 50% estatal y 50% autonómico
   const cuotaAhoE=Math.max(0,irpfEscalaCuota(baseAho,IRPF_AHORRO)-irpfEscalaCuota(minAhoE,IRPF_AHORRO))/2;
   const cuotaAhoA=Math.max(0,irpfEscalaCuota(baseAho,IRPF_AHORRO)-irpfEscalaCuota(minAhoA,IRPF_AHORRO))/2;
   const intE=cuotaGenE+cuotaAhoE, intA=cuotaGenA+cuotaAhoA;
@@ -14277,8 +11808,6 @@ function irpfDesdeCasillas(D,ccaa,anio){
   return {baseGen,baseAho,cuotaGenE,cuotaGenA,cuotaAhoE,cuotaAhoA,
     intEstatal:intE,intAutonomica:intA,cuotaLiquida:liq,pagos,resultado:liq-pagos};
 }
-
-// Lo que la app cree que pasó ese año, en las mismas magnitudes.
 function fiscalSegunApp(anio){
   const T=fiscalTrabajo(anio), I=fiscalIPT(anio), K=fiscalCapMob(anio), G=fiscalGanancias(anio);
   if(!T)return null;
@@ -14286,7 +11815,6 @@ function fiscalSegunApp(anio){
     ganancias:Math.max(0,G.neto), retTrab:T.ret,
     _T:T,_I:I,_K:K,_G:G};
 }
-
 function fiscalCotejo(anio){
   const D=fiscalDecl(anio);
   if(!D)return null;
@@ -14305,11 +11833,6 @@ function fiscalCotejo(anio){
     motorOk:isFinite(decl)?Math.abs(R.resultado-decl)<=1:null,
     desvioMotor:isFinite(decl)?R.resultado-decl:null};
 }
-
-
-// Una diferencia sola no dice nada; una diferencia que es un múltiplo exacto
-// de una paga sí. Aquí se busca ese tipo de coincidencia, que es la que
-// convierte "no cuadra" en "te falta esto concreto".
 function cotejoPista(f,C){
   const A=C.A; if(!A)return '';
   const e2=v=>fmt2(Math.round(Math.abs(v)*100)/100)+'€';
@@ -14332,7 +11855,6 @@ function cotejoPista(f,C){
   }
   return '';
 }
-
 function cotejoHTML(){
   const D=fiscalDecls();
   const anios=Object.keys(D).sort().reverse();
@@ -14348,15 +11870,12 @@ function cotejoHTML(){
     '<button type="button" class="btn-xs" onclick="declAdd()">+ Meter otra declaración</button></div>';
   return h;
 }
-
 function cotejoUnAnio(C,e2){
   const id='cot-'+C.anio;
   const inp=(k,v)=>'<input type="text" inputmode="decimal" style="width:88px;font-size:11px;padding:1px 4px;text-align:right" '+
     'value="'+(v==null||!isFinite(v)?'':fmt2(v))+'" onchange="setDeclCas(\''+C.anio+'\',\''+k+'\',this.value)">';
-  // ¿hay casillas que no cuadran con lo que tiene la app?
   const desajustes=C.filas.filter(f=>f.dif!=null&&Math.abs(f.dif)>1);
   const faltan=desajustes.filter(f=>f.dif<0);
-
   let h='<div style="border:1px solid var(--border);border-radius:8px;overflow:hidden;margin-bottom:.7rem">';
   h+='<div class="coll-head" onclick="toggleColl(\''+id+'\')" style="padding:.5rem .7rem;background:var(--surface2)">'+
     '<span style="font-size:12px;font-weight:700">Cotejo con la declaración de '+C.anio+' que presentaste'+
@@ -14364,8 +11883,6 @@ function cotejoUnAnio(C,e2){
       ' casilla(s) no cuadran con la app</span>':' <span style="color:var(--teal);font-weight:400">· todo cuadra</span>')+
     '</span><span class="coll-arr" id="'+id+'-arr">▾</span></div>';
   h+='<div id="'+id+'" style="display:none;padding:.55rem .7rem">';
-
-  // 1. ¿El motor reproduce la declaración?
   if(C.motorOk!=null){
     h+='<div style="background:'+(C.motorOk?'#E8F5F0':'#FFF6E0')+';border:1px solid '+
       (C.motorOk?'#8FCBB8':'#E8C97A')+';border-radius:6px;padding:.5rem .6rem;font-size:11.5px;margin-bottom:.6rem">'+
@@ -14376,8 +11893,6 @@ function cotejoUnAnio(C,e2){
         'lo que no case será porque falten datos en la app, no porque el cálculo esté mal.':'')+
       '</div>';
   }
-
-  // 2. Casilla a casilla: declaración vs app
   h+='<table class="detail-table" style="font-size:11.5px;width:100%">'+
     '<thead><tr><th style="text-align:left">Casilla</th><th style="text-align:right">Declaración</th>'+
     '<th style="text-align:right">La app</th><th style="text-align:right">Diferencia</th></tr></thead><tbody>';
@@ -14396,8 +11911,6 @@ function cotejoUnAnio(C,e2){
       '</td></tr>';
   });
   h+='</tbody></table>';
-
-  // 3. Qué significan los desajustes
   if(desajustes.length){
     h+='<div style="margin-top:.5rem;font-size:11px;background:var(--surface2);border-radius:6px;padding:.5rem .6rem">'+
       '<strong>Qué hacer con esto.</strong> La columna "diferencia" es <em>app menos declaración</em>. '+
@@ -14421,16 +11934,12 @@ function cotejoUnAnio(C,e2){
   h+='</div></div>';
   return h;
 }
-
-// ── Ajustes finos de la previsión (se guardan en cfg.fiscal) ─────────
 function setFiscal(k,v){
   const c=fiscalCfg();
   if(k==='irregular')c[k]=!!v;
   else c[k]=(v===''||v==null)?null:(Number(String(v).replace(',','.'))||0);
   save(); renderAll();
 }
-
-// ── La ficha: la declaración desmontada pieza a pieza ────────────────
 function previsionRentaHTML(){
   const anios=fiscalAniosPendientes();
   let out='';
@@ -14441,7 +11950,6 @@ function previsionRentaHTML(){
   });
   return out;
 }
-
 function previsionUnAnio(R){
   const e0=v=>fmt(Math.round(v))+'€';
   const e2=v=>fmt2(Math.round(v*100)/100)+'€';
@@ -14454,9 +11962,7 @@ function previsionUnAnio(R){
   const fc0=fiscalCfg();
   const id='prev-renta-'+R.anio;
   const pagar=R.resultado>0;
-
   let h='<div style="border:1px solid var(--border);border-radius:8px;overflow:hidden;margin-bottom:.7rem">';
-  // Cabecera con el número grande
   h+='<div style="background:'+(pagar?'var(--navy)':'#0E6B57')+';color:#fff;padding:.6rem .8rem">'+
     '<div style="font-size:10px;text-transform:uppercase;letter-spacing:.05em;opacity:.85">'+
       'Previsión de la Renta '+R.anio+' · se presenta en junio de '+(R.anio+1)+'</div>'+
@@ -14472,18 +11978,14 @@ function previsionUnAnio(R){
       'Quedan '+R.mesesHasta+' meses hasta el '+fmtDate(R.fechaPago)+': aparta '+e0(R.apartarMes)+'/mes.</div>';
   }
   h+='</div>';
-
-  // Aviso de los dos pagadores
   if(R.dosPagadores){
     h+='<div style="background:#FFF6E0;border-bottom:1px solid #E8C97A;padding:.45rem .8rem;font-size:11px;color:var(--amber)">'+
       '<strong>Dos pagadores.</strong> La nómina retiene como si la IPT no existiera y la Seguridad Social '+
       'retiene como si la nómina no existiera. Sumadas caen en un tramo más alto, y esa diferencia '+
       'no la adelanta nadie: aparece entera en junio.</div>';
   }
-
   h+='<div style="padding:.5rem .8rem">';
   h+='<table class="detail-table" style="font-size:11.5px;width:100%">';
-
   h+=sep('Rendimientos del trabajo');
   h+=fila('Nóminas cobradas',e2(T.real),T.meses+' meses registrados');
   if(T.proy>0)h+=fila('Nóminas que faltan',e2(T.proy),
@@ -14497,7 +11999,6 @@ function previsionUnAnio(R){
     'trabajador activo con discapacidad '+R.disc+'% · art. 19.2.f');
   if(R.redTrab>0)h+=fila('− Reducción por obtención de rendimientos','−'+e2(R.redTrab),'art. 20 LIRPF');
   h+=fila('<strong>Base imponible general</strong>',e2(R.baseGen),'','b');
-
   h+=sep('Base del ahorro');
   if(G.n)h+=fila('Ganancias por venta de acciones',(G.neto>=0?'+':'')+e2(G.neto),
     G.n+' operaciones · FIFO'+(G.per<0?' · '+e2(-G.per)+' de pérdidas compensadas':'')+
@@ -14509,7 +12010,6 @@ function previsionUnAnio(R){
   if(R.gpPendiente<0)h+=fila('Pérdidas que quedan pendientes',e2(-R.gpPendiente),
     'compensables en los 4 ejercicios siguientes · art. 49');
   h+=fila('<strong>Base imponible del ahorro</strong>',e2(R.baseAho),'','b');
-
   h+=sep('Cuota');
   h+=fila('Mínimo personal y familiar','−'+e2(R.minEst),
     fmt(IRPF_MIN_BASE)+'€ de contribuyente'+(R.disc>0?' + '+fmt(IRPF_MIN_DISC[R.disc]||0)+'€ por discapacidad':'')+
@@ -14529,8 +12029,6 @@ function previsionUnAnio(R){
   h+=fila('<strong>'+(pagar?'A PAGAR':'A DEVOLVER')+'</strong>',
     '<span style="color:'+(pagar?'var(--red)':'var(--teal)')+'">'+e2(Math.abs(R.resultado))+'</span>','','b');
   h+='</table>';
-
-  // Palancas: lo que no se puede deducir de los datos y hay que decirle
   h+='<div style="margin-top:.5rem;font-size:11px;display:flex;flex-wrap:wrap;gap:.4rem .9rem;align-items:center">';
   const fc=fiscalCfg();
   h+='<label>Retención sobre la IPT <input type="number" step="1" style="width:52px;font-size:11px;padding:1px 3px" '+
@@ -14540,8 +12038,6 @@ function previsionUnAnio(R){
   h+='<label>Deducciones autonómicas <input type="number" step="1" style="width:62px;font-size:11px;padding:1px 3px" '+
     'value="'+(fc.deducAuton==null?Math.round(R.deducAut):fc.deducAuton)+'" onchange="setFiscal(\'deducAuton\',this.value)">€</label>';
   h+='</div>';
-
-  // Reducción por rendimiento irregular: no se aplica sola, hay que pedirla
   if(R.irregBase>0){
     h+='<div style="margin-top:.45rem;background:var(--surface2);border-radius:6px;padding:.45rem .55rem;font-size:11px">'+
       '<label style="display:block"><input type="checkbox"'+(fc.irregular?' checked':'')+
@@ -14555,8 +12051,6 @@ function previsionUnAnio(R){
         :'Si encaja, la base baja '+e2(R.irregBase*0.30)+' y la factura, unos '+e0(R.irregBase*0.30*0.38)+'.')+
       '</div></div>';
   }
-
-  // Lo que todavía se puede hacer antes del 31 de diciembre
   if(!T.cerrado){
     h+='<div style="margin-top:.45rem;font-size:11px;color:var(--muted)">'+
       '<strong>Hasta el 31 de diciembre todavía se puede mover.</strong> '+
@@ -14566,80 +12060,54 @@ function previsionUnAnio(R){
        :'Sin plusvalías netas este año, no hay nada que compensar.')+
       '</div>';
   }
-
   h+='<div style="margin-top:.4rem;font-size:10px;color:var(--faint)">'+
     'Estimación con los datos de la app y las escalas de '+R.anio+'. Las deducciones autonómicas se arrastran '+
     'del último ejercicio declarado; no contempla aportaciones a planes de pensiones ni cambios en tu situación '+
     'familiar. Es una previsión para apartar dinero, no una declaración.'+
     '</div>';
-
   h+='</div></div>';
   return h;
 }
-
-// Límite de la obligación de declarar con dos pagadores (art. 96 LIRPF).
-// Con Clases Pasivas y el INSS pagando a la vez, el límite baja de 22.000 a
-// 15.876 €, así que declarar deja de ser opcional.
 const IRPF_LIM_1PAG=22000, IRPF_LIM_2PAG=15876, IRPF_LIM_2PAG_MIN=1500;
-
 const CP_ESCALA=[0,1.24,2.55,3.88,5.31,6.83,8.43,10.11,11.88,13.73,15.67,
   17.71,19.86,22.10,24.45,26.92,30.57,34.23,37.88,41.54,45.19,
   48.84,52.50,56.15,59.81,63.46,67.11,70.77,74.42,78.08,81.73,
   85.38,89.04,92.69,96.35,100.00];
-// Haberes reguladores de CÁLCULO de pensiones — RD 241/2026, anexo III (€/año)
-// v173 · Los de arranque; al abrir, ponTablas() pone los del año en curso (CP_HABERES)
 const CP_HABER_HOY={A1:52697.06,A2:41473.91,B:36317.13,C1:31852.67,C2:25200.74,E:21485.65};
-// Haberes reguladores a efectos de COTIZACIÓN (Ley 31/2022, PGE 2023, congelados
-// por prórroga presupuestaria). Sirven para reconocer el régimen desde la nómina:
-// derechos pasivos 3,86% y MUFACE 1,69%, en 14 pagas.
 const CP_COTIZ={A1:42813.66,A2:33695.42,B:29505.79,C1:25878.65,C2:20474.32,E:17455.98};
-const CP_TOPE={mes:3359.60,anio:47034.40,y:2026};           // tope de pensión pública, el del año en curso
-const CP_REVAL={2025:0.028,2026:0.027,2027:0.035};          // 2027: Real Decreto-ley 46/2026
+const CP_TOPE={mes:3359.60,anio:47034.40,y:2026};
+const CP_REVAL={2025:0.028,2026:0.027,2027:0.035};
 const CP_GRUPOS=['A1','A2','B','C1','C2','E'];
-
 function pensionCfg(){
   const c=cfg.pension=cfg.pension||{};
   if(c.grupo==null)c.grupo='C1';
   if(c.haberRegAnio==null)c.haberRegAnio=2026;
   if(c.revalDefault==null)c.revalDefault=0.027;
   if(c.cpPagas==null)c.cpPagas=14;
-  // ── v112 · fechas reales en vez de "años de servicio" a ojo
-  // v169 · sin valores por defecto tuyos: los pones tú (están en tus datos)
-  if(c.fIngreso==null)c.fIngreso='';                 // entrada en la Administración
-  if(c.grupoIni==null)c.grupoIni=c.grupo;            // cuerpo de ingreso
-  if(c.fGrupo2==null)c.fGrupo2='';                   // nombramiento en un segundo cuerpo, si lo hubo
+  if(c.fIngreso==null)c.fIngreso='';
+  if(c.grupoIni==null)c.grupoIni=c.grupo;
+  if(c.fGrupo2==null)c.fGrupo2='';
   if(c.nacimientoFecha==null){
-    // De versiones anteriores solo se guardaba el AÑO. Se rellena el 1 de enero
-    // para no dejar la ficha muerta, pero se marca como inventado: un día de
-    // diferencia mueve la fecha de jubilación forzosa y la de los 55.
     c.nacimientoFecha=(c.nacimiento?c.nacimiento+'-01-01':'');
     c.nacDerivada=!!c.nacimiento;
   }
-  // v169 · la fecha de nacimiento ya no se rellena desde el código: es tuya y
-  // está en tus datos. Si solo se sabe el año, queda marcada como inventada.
-  if(c.edadForzosa==null)c.edadForzosa=65;           // Clases Pasivas, art. 28.2.a
-  if(c.edadMaxProlong==null)c.edadMaxProlong=70;     // art. 67.3 TREBEP
-  if(c.aniosRGSSprevios==null)c.aniosRGSSprevios=0;  // cotizados antes de ser funcionario
-  if(c.totaliza==null)c.totaliza=false;              // ¡ojo! totalizar obliga a elegir
+  if(c.edadForzosa==null)c.edadForzosa=65;
+  if(c.edadMaxProlong==null)c.edadMaxProlong=70;
+  if(c.aniosRGSSprevios==null)c.aniosRGSSprevios=0;
+  if(c.totaliza==null)c.totaliza=false;
   if(c.demoraOn==null)c.demoraOn=true;
-  if(c.ipt20==null)c.ipt20=true;                     // contar el +20% al dejar de trabajar
+  if(c.ipt20==null)c.ipt20=true;
   if(c.haberReg==null)c.haberReg=CP_HABER_HOY[c.grupo]||CP_HABER_HOY.C1;
   if(c.iptMes==null){
     const ult=incomeLog.filter(x=>x.cat==='ipt').sort((a,b)=>String(b.date).localeCompare(String(a.date)))[0];
     c.iptMes=ult?Math.round((ult.amt||0)*100)/100:0;
     c.iptPagas=14;
   }
-  // v123 · la IPT del Régimen General se cobra en 14 pagas: 12 mensuales más
-  // las extraordinarias de junio y noviembre. Antes el valor por defecto era
-  // 12 y dejaba fuera dos pagas enteras en todos los cálculos. Se corrige una
-  // sola vez: si después pones otro número a mano, se respeta.
   if(c.iptPagas==null)c.iptPagas=14;
   if(!c.mig14pagas){ if(c.iptPagas===12)c.iptPagas=14; c.mig14pagas=true; }
-  if(c.iptPct==null)c.iptPct=55;                     // grado reconocido: 55% de la BR
-  // v113 · IRPF. Con una IPT reconocida, el art. 60.3 LIRPF te da acreditado
-  // el 33% de discapacidad de oficio, sin certificado del IMSERSO.
+  if(c.iptPct==null)c.iptPct=55;
   if(c.ccaa==null)c.ccaa='Comunitat Valenciana';
-  if(c.discapacidad==null)c.discapacidad=(Number(c.iptMes)>0?33:0);   // con IPT, el 33 % de oficio (art. 60.3 LIRPF)
+  if(c.discapacidad==null)c.discapacidad=(Number(c.iptMes)>0?33:0);
   if(c.asistencia==null)c.asistencia=false;
   if(c.verNeto==null)c.verNeto=true;
   c.reval=c.reval||{};
@@ -14648,7 +12116,7 @@ function pensionCfg(){
 function setPension(k,v){
   const c=pensionCfg();
   if(k==='revalDefaultPct'){c.revalDefault=(parseFloat(String(v).replace(',','.'))||0)/100;save();renderPension();return;}
-  if(k==='nacimientoFecha')c.nacDerivada=false;   // en cuanto la tocas, es tuya
+  if(k==='nacimientoFecha')c.nacDerivada=false;
   const num=['haberReg','haberRegAnio','edadForzosa','edadMaxProlong','iptMes','iptPagas',
              'cpPagas','nacimiento','aniosRGSSprevios','iptPct','discapacidad'];
   const bool=['totaliza','demoraOn','ipt20','asistencia','verNeto'];
@@ -14674,8 +12142,6 @@ function pctEscala(anios){
   const a=Math.max(0,Math.floor(anios||0));
   return (a>=35?100:CP_ESCALA[a]||0)/100;
 }
-
-// ─── Fechas ─────────────────────────────────────────────────────────
 function jubMeses(desdeISO,hastaISO){
   if(!desdeISO||!hastaISO)return 0;
   const a=new Date(desdeISO+'T00:00:00'), b=new Date(hastaISO+'T00:00:00');
@@ -14686,17 +12152,8 @@ function jubMeses(desdeISO,hastaISO){
 }
 function jubSumaAnios(iso,n){
   if(!iso||!/^\d{4}-\d{2}-\d{2}/.test(String(iso)))return '';
-  return isoMasAnios(iso,Math.floor(n));     // v169 · antes salía un día antes (UTC)
+  return isoMasAnios(iso,Math.floor(n));
 }
-
-// ─── El cálculo de la pensión de Clases Pasivas ─────────────────────
-// Art. 31.2: P = R1·C1 + (R2−R1)·C2
-//   R1 = haber regulador del PRIMER cuerpo (orden cronológico, no por cuantía:
-//        la fórmula se autocorrige por signo si se baja de grupo)
-//   R2 = haber regulador del segundo cuerpo
-//   C1 = % de la escala por los años completos TOTALES de servicio
-//   C2 = % por los años completos desde el acceso al segundo cuerpo
-// Art. 31.3: los meses sueltos del primer tramo se arrastran al siguiente.
 function jubCalculo(fechaJub){
   const c=pensionCfg();
   if(!c.fIngreso||!fechaJub)return null;
@@ -14706,8 +12163,8 @@ function jubCalculo(fechaJub){
   const mesesTotal=jubMeses(c.fIngreso,fechaJub);
   const mesesT1=hayDosCuerpos?jubMeses(c.fIngreso,c.fGrupo2):mesesTotal;
   const mesesT2=hayDosCuerpos?jubMeses(c.fGrupo2,fechaJub):0;
-  const arrastre=mesesT1%12;                       // art. 31.3
-  const aniosCP=Math.floor(mesesTotal/12);         // años SOLO de funcionario
+  const arrastre=mesesT1%12;
+  const aniosCP=Math.floor(mesesTotal/12);
   const extraRGSS=c.totaliza?Math.max(0,Math.floor(c.aniosRGSSprevios||0)):0;
   const aniosTotal=aniosCP+extraRGSS;
   const aniosT2=hayDosCuerpos?Math.floor((mesesT2+arrastre)/12):0;
@@ -14718,10 +12175,6 @@ function jubCalculo(fechaJub){
     aniosCP,extraRGSS,aniosTotal,aniosT2,C1,C2,anual,
     aniosCPmeses:mesesTotal%12};
 }
-// Complemento por demora (DA 17ª): 4 puntos por año completo pasados los 65.
-// Desde el 1/4/2025 (RD-ley 11/2024) el 2º año en adelante admite medios años
-// al 2%. Se aplica sobre el haber regulador del último cuerpo, que es el
-// equivalente natural de "la respectiva base reguladora" del art. 210.2 LGSS.
 function jubDemora(fechaJub){
   const c=pensionCfg();
   if(!c.demoraOn||!c.nacimientoFecha)return {meses:0,puntos:0,extra:0};
@@ -14734,10 +12187,6 @@ function jubDemora(fechaJub){
   const R2=(CP_HABER_HOY[c.grupo]||CP_HABER_HOY.C1);
   return {meses:m,anios,semestreExtra,puntos,extra:R2*puntos};
 }
-
-// ─── Escenarios ─────────────────────────────────────────────────────
-// Fechas clave: la primera en que puede causar pensión (carencia de 15 años),
-// la primera voluntaria (60 + 30 de servicio), la forzosa y el tope de prórroga.
 function jubFechas(){
   const c=pensionCfg();
   if(!c.fIngreso||!c.nacimientoFecha)return null;
@@ -14745,23 +12194,13 @@ function jubFechas(){
   const fForzosa=jubSumaAnios(c.nacimientoFecha,c.edadForzosa);
   const fMax=jubSumaAnios(c.nacimientoFecha,c.edadMaxProlong);
   const extra=c.totaliza?Math.max(0,Math.floor(c.aniosRGSSprevios||0)):0;
-  // carencia: 15 años de servicios computables
   const fCarencia=jubSumaAnios(c.fIngreso,Math.max(0,15-extra));
-  // voluntaria: 60 años Y 30 de servicios computables
   const f30=jubSumaAnios(c.fIngreso,Math.max(0,30-extra));
   const fVoluntaria=(f30>f60?f30:f60);
   return {f60,f30,fVoluntaria,fForzosa,fMax,fCarencia,
     voluntariaPosible:fVoluntaria<=fMax,
     carenciaOK:fCarencia<=fForzosa};
 }
-// ════════════════════════════════════════════════════════════════════
-// v159 · UNA SOLA FECHA DE JUBILACIÓN PARA TODA LA APP
-// ════════════════════════════════════════════════════════════════════
-// El panel, la proyección por escenarios, sus hitos y la proyección de ahorro
-// llevaban 2045 escrito a mano, «cuando cumples 67». Pero en Clases Pasivas la
-// forzosa es a los 65 —este mismo módulo lo dice— y eso es abril de 2043: dos
-// años de sueldo y aportaciones proyectados que no existirán salvo que pidas la
-// prórroga. Ahora todo sale de aquí, y el escenario se elige.
 function jubPlan(){
   const c=pensionCfg(), F=jubFechas();
   const esc=c.jubEscenario||'forzosa';
@@ -14787,11 +12226,6 @@ function jubSelectorHTML(){
     (F?op('prorroga','Prórroga · '+fmtDate(F.fMax)):'')+
     '</select>';
 }
-// La IPT: hoy cobra el 55% de su base reguladora. El +20% (art. 6 del Decreto
-// 1646/1972) exige 55 años cumplidos y NO estar trabajando: mientras siga de
-// funcionario está en suspenso. Al jubilarse puede pedirlo — pero pasada la
-// edad ordinaria de jubilación del Régimen General (67) la práctica del INSS
-// suele denegarlo, y ahí no hay doctrina unificada. Por eso se avisa.
 function jubIPT(fechaJub){
   const c=pensionCfg();
   const base=Number(c.iptMes)||0;
@@ -14816,9 +12250,7 @@ function jubEscenario(fechaJub,etiqueta){
   const cpMes=cpAnual/(c.cpPagas||14);
   const iptAnual=I.mes*(c.iptPagas||14);
   const edad=c.nacimientoFecha?Math.floor(jubMeses(c.nacimientoFecha,fechaJub)/12):null;
-  const totalAnual=cpAnual+(c.totaliza?0:iptAnual);   // si totaliza, hay que elegir
-  // v113 · Hacienda no ve dos pensiones: ve una sola base imponible con dos
-  // pagadores. Por eso el IRPF se calcula sobre la suma, no pensión a pensión.
+  const totalAnual=cpAnual+(c.totaliza?0:iptAnual);
   const F=irpfCalc(totalAnual,edad==null?65:edad,
     {ccaa:c.ccaa,discapacidad:c.discapacidad,asistencia:c.asistencia,anio:Number(fechaJub.slice(0,4))});
   return {etiqueta,fecha:fechaJub,anio:Number(fechaJub.slice(0,4)),edad,
@@ -14828,8 +12260,6 @@ function jubEscenario(fechaJub,etiqueta){
     topeSupera:totalAnual>CP_TOPE.anio,
     pctTope:totalAnual/CP_TOPE.anio};
 }
-// Una fila por año, desde el primero en que puede jubilarse hasta el tope de
-// prórroga. Es la tabla que contesta "¿y si aguanto un año más?".
 function jubTabla(){
   const c=pensionCfg(), F=jubFechas();
   if(!F)return null;
@@ -14838,9 +12268,6 @@ function jubTabla(){
   const yFor=Number(F.fForzosa.slice(0,4));
   const y0=Number(primera.slice(0,4)), y1=Number(F.fMax.slice(0,4));
   for(let y=y0;y<=y1;y++){
-    // Antes de la forzosa la referencia es el aniversario de ingreso: es cuando
-    // se completa un año de servicio. Desde la forzosa es el cumpleaños: es
-    // cuando se completa un año de prórroga y salta otro 4% de demora.
     let f=(y>=yFor)?(y+c.nacimientoFecha.slice(4)):(y+c.fIngreso.slice(4));
     if(f<primera)f=primera;
     if(f>F.fMax)f=F.fMax;
@@ -14852,7 +12279,6 @@ function jubTabla(){
   }
   return {F,filas,primera};
 }
-
 function renderPension(){
   const box=document.getElementById('pension-body'); if(!box)return;
   const c=pensionCfg();
@@ -14867,8 +12293,6 @@ function renderPension(){
   const chk=(k,v,txt)=>'<label style="display:block;margin-top:.3rem;font-size:11.5px"><input type="checkbox"'+(v?' checked':'')+
     ' onchange="setPension(\''+k+'\',this.checked)"> '+txt+'</label>';
   let h='';
-
-  // ── 1. Tus datos ──────────────────────────────────────────────────
   h+='<div style="font-size:12px;font-weight:700;margin:.1rem 0 .4rem">Tus datos</div>'+
     '<div style="display:flex;flex-wrap:wrap;gap:.45rem .9rem;font-size:11.5px;margin-bottom:.6rem">'+
     '<label>Nacimiento '+fec('nacimientoFecha',c.nacimientoFecha)+
@@ -14882,7 +12306,6 @@ function renderPension(){
     '<label>IRPF de '+sel('ccaa',c.ccaa,Object.keys(IRPF_AUTON))+'</label>'+
     '<label>Discapacidad reconocida '+sel('discapacidad',String(c.discapacidad),['0','33','65'])+'%</label>'+
     '</div>';
-
   if(!c.nacimientoFecha||!c.fIngreso){
     box.innerHTML=h+'<div style="font-size:12px;color:var(--muted)">Pon tu <strong>fecha de nacimiento</strong> y la de <strong>ingreso en la Administración</strong> y sale todo lo demás.</div>';
     return;
@@ -14894,12 +12317,6 @@ function renderPension(){
   const eFor=jubEscenario(F.fForzosa,'Forzosa a los '+c.edadForzosa);
   const eMax=jubEscenario(F.fMax,'Prórroga hasta los '+c.edadMaxProlong);
   const hoyK=jubCalculo(hoyISO);
-
-  // ── 1bis. El encuadramiento, que es de donde cuelga todo lo demás ──
-  // Clases Pasivas está cerrado a quien ingresó desde el 1/1/2011 (art. 20 del
-  // RD-ley 13/2010). Si la fecha de ingreso es posterior y la nómina descuenta
-  // derechos pasivos, una de las dos cosas hay que aclararla antes de fiarse
-  // de ninguna cifra de esta ficha.
   (function(){
     const cot=CP_COTIZ[c.grupo]||0;
     const dp=cot*0.0386/14, mu=cot*0.0169/14;
@@ -14918,8 +12335,6 @@ function renderPension(){
         'no a los 65, y la pensión saldría de tus bases de cotización, no del haber regulador.'):'')+
       '</div>';
   })();
-
-  // ── 2. A día de hoy ───────────────────────────────────────────────
   const edadHoy=Math.floor(jubMeses(c.nacimientoFecha,hoyISO)/12);
   h+='<div style="font-size:12px;font-weight:700;margin:.5rem 0 .4rem">A día de hoy ('+fmtDate(hoyISO)+')</div>';
   h+='<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:6px;margin-bottom:.5rem">'+
@@ -14938,8 +12353,6 @@ function renderPension(){
       'Todavía no tienes los <strong>15 años de servicio</strong> que exige el art. 29 para causar pensión de Clases Pasivas. '+
       'Los cumples el <strong>'+fmtDate(F.fCarencia)+'</strong>. Hasta entonces, jubilarte no daría pensión de funcionario.</div>';
   }
-
-  // ── 3. Los tres escenarios ────────────────────────────────────────
   h+='<div style="font-size:12px;font-weight:700;margin:.6rem 0 .35rem">Los tres momentos que importan</div>';
   h+='<div style="font-size:11px;color:var(--muted);margin-bottom:.45rem">'+
     'Todo en <strong>euros de hoy</strong>: sin inflación ni revalorizaciones, para poder compararlos entre sí. '+
@@ -14972,8 +12385,6 @@ function renderPension(){
       '<td style="font-weight:700;color:var(--teal)">'+eur(e.netoMes)+'<div style="font-size:9px;color:var(--faint)">'+eur(e.netoAnual)+'/año</div></td></tr>';
   });
   h+='</tbody></table></div>';
-
-  // ── 4. Lo que cuesta irse pronto / lo que gana aguantar ───────────
   if(eVol&&eMax){
     const dif=eMax.netoMes-eVol.netoMes;
     const difB=eMax.totalMes-eVol.totalMes;
@@ -14986,8 +12397,6 @@ function renderPension(){
         (eMax.D.puntos*100).toFixed(0)+' puntos por '+eMax.D.anios+' años pasados los '+c.edadForzosa+'), y el resto de subir en la escala.':'')+
       '</div>';
   }
-
-  // ── 5. El +20% de la IPT ──────────────────────────────────────────
   const I0=jubIPT(F.fForzosa);
   h+='<div style="font-size:12px;font-weight:700;margin:.6rem 0 .35rem">El +20% de tu IPT</div>';
   h+='<div style="font-size:11.5px;color:var(--muted);margin-bottom:.4rem">'+
@@ -15010,8 +12419,6 @@ function renderPension(){
     c.edadMaxProlong+', el +20% es una apuesta. Y ojo: los efectos solo se retrotraen <strong>tres meses</strong> (art. 53.1 LGSS), '+
     'así que se pide el mismo mes en que dejes de trabajar.</div>';
   h+=chk('ipt20',c.ipt20,'Contar el +20% en los escenarios de jubilación');
-
-  // ── 6. Totalizar: la decisión que puede costarte una pensión ──────
   h+='<div style="font-size:12px;font-weight:700;margin:.7rem 0 .35rem">Tus años cotizados antes de ser funcionario</div>';
   h+='<div style="background:#FDECEA;border:1px solid #E8A79E;border-radius:6px;padding:.55rem .65rem;font-size:11.5px;color:#8A2A1A;margin-bottom:.5rem">'+
     '<strong>Cuidado con esto.</strong> Puedes sumar tus años del Régimen General a los de funcionario para subir en la escala '+
@@ -15023,8 +12430,6 @@ function renderPension(){
   if(c.totaliza){
     h+='<div style="font-size:11px;color:var(--muted);margin-top:.3rem">Con la casilla marcada la IPT deja de sumarse en las tablas, que es exactamente lo que pasaría.</div>';
   }
-
-  // ── 6bis. El IRPF, que es lo que separa el bruto del banco ────────
   (function(){
     const e=eFor||eVol; if(!e)return;
     const F=e.irpf;
@@ -15081,8 +12486,6 @@ function renderPension(){
       'Cálculo de contribuyente individual sin más rentas, sin hijos y sin deducciones autonómicas. '+
       'Las escalas autonómicas cambian con cada presupuesto: comprueba la tuya el año que te jubiles de verdad.</div>';
   })();
-
-  // ── 7. Año a año ──────────────────────────────────────────────────
   h+='<div style="font-size:12px;font-weight:700;margin:.7rem 0 .35rem">Año a año: ¿y si aguanto uno más?</div>';
   h+='<div style="font-size:10.5px;color:var(--muted);margin-bottom:.35rem">'+
     'En euros de hoy. Hasta los '+c.edadForzosa+' la fecha de cada fila es el aniversario de tu ingreso, que es cuando se '+
@@ -15114,8 +12517,6 @@ function renderPension(){
         (e.pctTope>0.95?' <span style="color:var(--amber)">tope</span>':'')+'</td></tr>';
   });
   h+='</tbody></table></div>';
-
-  // ── 8. Tope conjunto ──────────────────────────────────────────────
   const peor=T.filas[T.filas.length-1];
   if(peor){
     const pctT=peor.totalAnual/CP_TOPE.anio;
@@ -15125,13 +12526,11 @@ function renderPension(){
       'Tu escenario más alto llegaría a '+eur(peor.totalAnual)+'/año, el <strong>'+Math.round(pctT*100)+'%</strong> del tope'+
       (pctT>1?': habría recorte.':'. No te recorta.')+'</div>';
   }
-
-  // ── 9. Qué cubre de tu gasto ──────────────────────────────────────
   try{
     const S=(typeof ahorroRango==='function')?ahorroRango(primerDiaHaceNMeses(12).slice(0,7),ultimoDiaMesAnterior().slice(0,7)):null;
     if(S&&S.gasOrd>0&&eFor){
       const gastoMes=S.gasOrd/S.n;
-      const cob=eFor.netoMes/gastoMes;   // v113 · el gasto se paga con el neto, no con el bruto
+      const cob=eFor.netoMes/gastoMes;
       h+='<div style="background:'+(cob>=1?'#E8F5EE':'#FFF6E0')+';border:1px solid '+(cob>=1?'#9ED4B4':'#E8C97A')+
         ';border-radius:6px;padding:.55rem .65rem;font-size:11.5px;color:'+(cob>=1?'var(--teal)':'var(--amber)')+';margin-top:.6rem">'+
         'Gastas <strong>'+eur(gastoMes)+'/mes</strong> (ordinario, últimos 12 meses cerrados). '+
@@ -15142,8 +12541,6 @@ function renderPension(){
         ' Comparado en euros de hoy, sin inflación por ninguno de los dos lados.</div>';
     }
   }catch(e){console.warn('cobertura',e);}
-
-  // ── 10. Revalorización año a año (proyección nominal) ─────────────
   h+='<div style="font-size:12px;font-weight:700;margin:.7rem 0 .35rem">Revalorización real</div>'+
     '<div style="font-size:10.5px;color:var(--muted);margin-bottom:.35rem">'+
     'Cuando se publique la revalorización de un año, escríbela y todo lo posterior se recalcula. '+
@@ -15153,7 +12550,7 @@ function renderPension(){
   h+='<div class="tbl-scroll" style="max-height:220px;overflow:auto"><table class="detail-table" style="font-size:11px">'+
     '<thead><tr><th>Año</th><th>Reval. CP</th><th>Reval. IPT</th><th class="jub-x">Haber regulador '+c.grupo+'</th><th>IPT/mes</th></tr></thead><tbody>';
   for(let y=y0;y<=Number(F.fMax.slice(0,4));y++){
-    if(y>y0){hab*=(1+pensionReval(y,'cp'));ipt*=(1+pensionReval(y,'ipt'));}   // v173 · las tablas ya son las de este año
+    if(y>y0){hab*=(1+pensionReval(y,'cp'));ipt*=(1+pensionReval(y,'ipt'));}
     const propio=!!(c.reval[y]);
     h+='<tr'+(propio?' style="background:color-mix(in srgb,var(--teal) 7%,transparent)"':'')+'><td>'+y+'</td>'+
       '<td><input type="number" step="0.1" value="'+(c.reval[y]&&c.reval[y].cp!=null?(c.reval[y].cp*100).toFixed(1):'')+
@@ -15163,8 +12560,6 @@ function renderPension(){
       '<td class="jub-x">'+eur(hab)+'</td><td>'+eur2(ipt)+'</td></tr>';
   }
   h+='</tbody></table></div>';
-
-  // ── 11. De dónde sale cada cifra ──────────────────────────────────
   const K=eFor||eVol;
   h+='<details style="margin-top:.6rem"><summary style="font-size:11.5px;font-weight:600;cursor:pointer">De dónde sale cada cifra</summary>'+
     '<div style="font-size:11px;color:var(--muted);margin-top:.4rem;line-height:1.55">'+
@@ -15194,26 +12589,9 @@ function renderPension(){
     '<br><br><strong>Lo que no puedo saber por ti:</strong> tus años de servicio reconocidos oficialmente. Pídele a tu '+
     'habilitación el <em>certificado de servicios efectivos</em>: los trienios de la nómina no son la misma cuenta.'+
     '</div></details>';
-
   box.innerHTML=h;
   markScrollables(box);
 }
-
-
-// ════════════════════════════════════════════════════════════════════
-// v173 · LAS TABLAS DE CADA AÑO
-// ════════════════════════════════════════════════════════════════════
-// Hasta la v172 el motor solo sabía las tablas de 2026. Aquí están todas las
-// que hacen falta para reconstruir un año entero, con la norma que las aprobó
-// y la nómina del Estado en que se empezaron a pagar. Son públicas:
-// «Retribuciones del personal funcionario», de la Dirección General de Costes
-// de Personal, y el anexo III de la norma que revaloriza las pensiones cada año.
-//   sb, tri    sueldo y un trienio, al mes
-//   sbx, trix  sueldo y un trienio dentro de cada paga extra: son otros importes
-//   cd         complemento de destino por nivel: igual en el mes y en la extra
-// El específico también se cobra en catorce partes iguales. Hasta la v172 las
-// pagas extra se sacaban con el sueldo del mes y dos tercios del específico: al
-// puesto de la nómina le salía bien por construcción y a los demás, no.
 const _porG=L=>{ const o={}; ['A1','A2','B','C1','C2','E'].forEach((g,i)=>{o[g]=L[i];}); return o; };
 function _r2(v){ v=Number(v)||0; return (v<0?-1:1)*Math.round(Math.abs(v)*100+1e-7)/100; }
 const _cd26={...RET_CD};
@@ -15239,14 +12617,9 @@ const RET_VERS=[
    cd:{1:119.98,2:141.95,3:163.97,4:185.93,5:207.92,6:222.61,7:237.29,8:251.94,9:266.65,10:281.31,11:310.62,12:339.99,
      13:369.34,14:398.74,15:428.02,16:457.43,17:486.71,18:516.08,19:545.43,20:574.76,21:618.75,22:666.43,23:714.24,
      24:761.95,25:809.73,26:912.68,27:1040.27,28:1088.07,29:1135.80,30:1266.30}}];
-const RET_ULTIMA=2027, ANIO_CERO=2025;            // hasta dónde llegan las oficiales; el primer año con pestaña
-// Subidas aprobadas a medias, que todavía no tienen tabla: solo para ponerles nombre
+const RET_ULTIMA=2027, ANIO_CERO=2025;
 const RET_PENDIENTES=[{y:2027,sube:0.5,de:2026}];
 const retVer=id=>RET_VERS.find(v=>v.id===id)||null;
-
-// La tabla que rige el 1 de enero de un año. La de 2025 era la de 2024: la
-// subida de 2025 se aprobó en diciembre. De los años que no vienen en la app,
-// se escribe el % de subida y sale de la del año anterior, importe a importe.
 function retTabla(y){
   y=Number(y); if(!(y>=ANIO_CERO))return null;
   const v=retVer(y===2025?'2024':String(y)); if(v)return v;
@@ -15256,11 +12629,10 @@ function retTabla(y){
   return {id:String(y),de:y,sube:Number(u.sube),idx:a.idx*f,paga:y+'-01',norma:'',mia:true,
     sb:por(a.sb),tri:por(a.tri),sbx:por(a.sbx),trix:por(a.trix),cd:por(a.cd)};
 }
-// Haberes reguladores para calcular la pensión de Clases Pasivas, €/año
 const CP_HABERES={
   2025:_porG([51311.65,40383.55,35362.35,31015.26,24538.21,20920.79]),
-  2026:_porG([52697.06,41473.91,36317.13,31852.67,25200.74,21485.65]),   // RD 241/2026, anexo III
-  2027:_porG([54541.46,42925.50,37588.23,32967.51,26082.77,22237.65])};  // RD-ley 46/2026, anexo III
+  2026:_porG([52697.06,41473.91,36317.13,31852.67,25200.74,21485.65]),
+  2027:_porG([54541.46,42925.50,37588.23,32967.51,26082.77,22237.65])};
 const CP_TOPES={2026:{mes:3359.60,anio:47034.40},2027:{mes:3481.00,anio:48734.00}};
 function revalSabida(y,cual){ const c=pensionCfg(); return !!(CP_REVAL[y]!=null||(c.reval&&c.reval[y]&&c.reval[y][cual]!=null)); }
 function cpHaberes(y){
@@ -15272,8 +12644,6 @@ function cpTope(y){
   y=Number(y); if(CP_TOPES[y])return CP_TOPES[y]; if(y<2026)return CP_TOPES[2026];
   const a=cpTope(y-1), r=1+pensionReval(y,'cp'); return {mes:_r2(a.mes*r),anio:_r2(a.anio*r)};
 }
-// Las tablas con las que calcula toda la app son las del año en curso. Si las
-// de este año no se saben todavía, las últimas que haya.
 let RET_ANIO=2026;
 function ponTablas(){
   const hY=Number(todayISO().slice(0,4)); let y=Math.max(2026,hY);
@@ -15283,8 +12653,6 @@ function ponTablas(){
   const h=Math.max(2026,hY);
   Object.assign(CP_HABER_HOY,cpHaberes(h)); Object.assign(CP_TOPE,cpTope(h),{y:h});
 }
-
-// ─── Leer una nómina contra una tabla ───────────────────────────────
 function nomClase(n){
   const s=fiscalNorm(n);
   if(/sent(encia|\.)/.test(s))return 'sent';
@@ -15310,8 +12678,6 @@ function nomSumas(L){
   });
   return S;
 }
-// Cuántos trienios de cada grupo dan ese importe. Se prueba primero con los de
-// la nómina anterior, luego con uno más, y si no, se buscan.
 function triCuenta(imp,tri,ant,grupos){
   if(!(imp>0))return {};
   const val=o=>Object.keys(o).reduce((s,g)=>s+o[g]*(tri[g]||0),0), num=o=>Object.values(o).reduce((s,v)=>s+v,0);
@@ -15325,8 +12691,6 @@ function triCuenta(imp,tri,ant,grupos){
     if(!ok(o))continue; const e=Math.abs(val(o)-imp)+0.001*num(o)+(i===j?0:0.004); if(!mejor||e<mejor.e)mejor={o,e}; }
   return mejor?mejor.o:null;
 }
-// Grupo, nivel y tabla con que está pagada: sueldo y destino suben siempre lo
-// mismo, así que solo hay un grupo y un nivel que den la misma proporción.
 function nomLee(S,T,ant){
   if(!(S.sb>0&&S.cd>0))return null;
   let m=null;
@@ -15343,7 +12707,6 @@ function nomLee(S,T,ant){
   return {g:m.g,n:m.n,ver,f,ceB:_r2(S.ce/f),tri:cuenta,triImp:cuenta?null:_r2(S.tri/f)};
 }
 const _triDe=(e,o,g)=>e.tri?_r2(Object.keys(e.tri).reduce((s,k)=>s+e.tri[k]*(o[k]||0),0)):null;
-// Lo que vale un puesto en una tabla: el mes y la paga extra
 function retImportes(e,T,f,V){
   f=f||1; const de=(k,g)=>V?V[k][g]:_r2(T[k][g]*f), ce=_r2((Number(e.ceB!=null?e.ceB:e.ce)||0)*f);
   const sb=de('sb',e.g), sbx=de('sbx',e.g), cd=V?V.cd[e.n]:_r2(T.cd[e.n]*f);
@@ -15352,7 +12715,6 @@ function retImportes(e,T,f,V){
   if(tri==null){ tri=_r2((Number(e.triImp)||0)*f); trix=_r2(tri*T.trix[e.g]/T.tri[e.g]); }
   return {sb,tri,cd,ce,sbx,trix,mes:_r2(sb+tri+cd+ce),extra:_r2(sbx+trix+cd+ce)};
 }
-// Todas las nóminas, mes a mes, ya leídas
 function nomEstados(){
   const M={}; NOMINAS_TODAS().forEach(x=>{ if(x.ym>=ANIO_CERO+'-01')(M[x.ym]=M[x.ym]||[]).push(x); });
   let ant=null;
@@ -15361,9 +12723,6 @@ function nomEstados(){
     return {ym,y,m:Number(ym.slice(5,7)),S,e};
   });
 }
-// El día en que empezó a contar el grupo nuevo. La cuota de MUFACE de la paga
-// extra va por días: si en junio pagas la del mes y un trozo más, ese trozo
-// dice cuántos días del semestre llevabas en el grupo nuevo.
 function nomFechaGrupo(E){
   E=E||nomEstados();
   for(let i=1;i<E.length;i++){
@@ -15380,13 +12739,6 @@ function nomFechaGrupo(E){
   }
   return null;
 }
-
-// ─── La previsión del 1 de enero ────────────────────────────────────
-// La tabla oficial de tu grupo, tu nivel y tus trienios, más la productividad
-// fija del mes y los dos pagos semestrales al mínimo. El remanente no entra: es
-// del todo variable, y cuando llega sale como motivo.
-// El mínimo semestral es lo menos que has cobrado en un semestre, o el que tú
-// escribas. Los pagos sueltos muy por debajo de los demás no son semestrales.
 function prodSemMin(hasta){
   let L=[]; prodPagosPorAnio().forEach(P=>{ const C=prodClasifAnio(P); C.pagos.forEach(x=>{ if(x.tipo==='obj'&&x.importe>0)L.push(x); }); });
   const top=L.reduce((s,x)=>Math.max(s,x.importe),0); L=L.filter(x=>x.importe>=top*0.5);
@@ -15402,7 +12754,6 @@ function anioPrevCalc(y,E){
     p={g:q.e.g,n:q.e.n,tri:q.e.tri?{...q.e.tri}:null,triImp:q.e.triImp!=null?_r2(q.e.triImp*k):null,ce:_r2(q.e.ceB*k),de:q.ym}; }
   else { const o=(c.lista||[]).find(x=>x.propio)||(c.lista||[])[0]; if(!o)return null;
     p={g:o.grupo,n:Number(o.nivel)||1,tri:c.triN?{...c.triN}:null,triImp:c.triN?null:Number(c.trienios)||0,ce:Number(o.ce)||0,de:''}; }
-  // el específico exacto, si ya hay una nómina de ese año cobrada con su tabla
   const ex=E.find(x=>x.e&&x.y===y&&x.e.ver===T.id&&x.e.g===p.g&&x.e.n===p.n&&Math.abs(x.S.ce-p.ce)<=0.03); if(ex)p.ce=ex.S.ce;
   const cu=[...E].reverse().find(x=>x.y<y&&x.S.cuenta>0)||E.find(x=>x.y===y&&x.S.cuenta>0);
   p.prodMes=cu?cu.S.cuenta:Number(c.prodMes)||0;
@@ -15410,8 +12761,6 @@ function anioPrevCalc(y,E){
   return p;
 }
 function anioPrev(y,E){ const A=(cfg.porAnios||{})[y]; return (A&&A.prev)||anioPrevCalc(y,E); }
-
-// ─── Previsto, cobrado y el motivo de cada diferencia ───────────────
 const _ORD=['','Primer','Segundo','Tercer','Cuarto','Quinto','Sexto','Séptimo','Octavo','Noveno','Décimo','Undécimo','Duodécimo'];
 const _MESL=['enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre'];
 const _nMes=ym=>_MESL[Number(String(ym).slice(5,7))-1];
@@ -15434,7 +12783,6 @@ function anioSueldo(y){
     const add=(k,v)=>{ if(Math.abs(v)>0.0049)mot[k]=_r2((mot[k]||0)+v); };
     const previsto=_r2(B.mes+pm+(esX?B.extra:0)+(esS?min:0));
     const sube=e=>e.ver===T.id?'resto':(e.f<1?'tabla':'sube:'+e.ver);
-    // un puesto frente al del 1 de enero, valorado con la tabla de enero; lo que pase de ahí es subida
     const fijo=(e,pag)=>{ const b=retImportes(e,T);
       add('grupo',e.g!==p.g?b.sb-B.sb:0); add('nivel',e.n!==p.n?b.cd-B.cd:0);
       const dc=b.ce-B.ce; add(e.g!==p.g?'grupo':(e.n!==p.n?'nivel':(Math.abs(dc)>0.03?'puesto':'resto')),dc);
@@ -15444,16 +12792,15 @@ function anioSueldo(y){
       const dc=b.ce-B.ce; add(e.g!==p.g?'grupo':(e.n!==p.n?'nivel':(Math.abs(dc)>0.03?'puesto':'resto')),dc);
       add('trienio',b.trix-B.trix); add(sube(e),pag.extra-b.extra); if(ex!=null&&Math.abs(ex-pag.extra)>0.0049)return _r2(ex-pag.extra); return 0; };
     const val=e=>retImportes(e,T,e.f,retVer(e.ver));
-    const pagada=RET_VERS.find(v=>v.paga===ym&&v.de>=y);   // una subida que ese mes se cobró con todos sus atrasos
+    const pagada=RET_VERS.find(v=>v.paga===ym&&v.de>=y);
     let cob, real=!!x, neto=null, cuotas=null, irpf=null;
-    const ord=x&&(x.S.sb>0||x.S.cd>0);                    // hay nómina ordinaria, no solo una suelta
+    const ord=x&&(x.S.sb>0||x.S.cd>0);
     if(ord){
       const S=x.S, e=x.e, nuevoG=!!(e&&e.g!==est.g); if(nuevoG)cambioG=m;
       const cambia=!!(e&&e.ver!==(m===1||!meses.some(z=>z.ord)?(verAnt||est.ver):est.ver));
       const u=e||est, V=val(u);
       if(e)fijo(e,S);
       else { fijo(est,V); add(pagada?'sube:'+pagada.id:'regul',(S.sb-V.sb)+(S.cd-V.cd)+(S.ce-V.ce)+(S.tri-V.tri)); }
-      // atrasos: del cambio de grupo, de la subida que se estrena o, si no, una regularización
       if(S.atr)add(nuevoG?'grupo':(cambia&&(Math.abs(e.f-1)>0.0001||meses.some(z=>z.mot.tabla))?(e.f>1.0001?'sube:'+e.ver:(e.f<0.9999?'atr:'+((retVer(e.ver)||{}).de||y-1):'tabla')):(pagada&&!e?'sube:'+pagada.id:'regul')),S.atr);
       if(esX){ const r=S.extra?extra(u,V,S.extra):-B.extra;
         if(r)add(S.extra&&cambioG!=null&&m-cambioG<6?'grupo':(S.extra&&pagada?'sube:'+pagada.id:'extra'),r); }
@@ -15464,7 +12811,6 @@ function anioSueldo(y){
       if(!esX&&S.muface+S.pasivos>0)cuota=_r2(S.muface+S.pasivos);
       if(S.pct)pct=S.pct;
     } else {
-      // sin nómina ordinaria: lo que tocaría tal como acabaste el último mes que se sabe
       const V=val(est); fijo(est,V); if(esX)extra(est,V,null);
       const s=x?x.S:null; cob=_r2(V.mes+pm+(esX?V.extra:0)+(s?s.dev:(esS?min:0)));
       if(s){ add('sent',s.sent); add('regul',s.atr); add('extra',s.extra); Object.keys(s.otros).forEach(k=>add('otro:'+k,s.otros[k])); real=false; }
@@ -15474,7 +12820,6 @@ function anioSueldo(y){
     const dif=_r2(cob-previsto-Object.values(mot).reduce((s,v)=>s+v,0)); add('resto',dif);
     meses.push({m,ym,previsto,cob,real,ord,mot,neto,cuotas,irpf});
   }
-  // lo que falta por saber de los descuentos: la cuota del mes, doble con la extra, y el último tipo de IRPF
   const banco=ym=>_r2((typeof incomeLog!=='undefined'?incomeLog:[]).filter(e=>e.cat==='nomina'&&String(e.date||'').slice(0,7)===ym&&!(e.nd&&e.nd.devengos&&e.nd.devengos.length)).reduce((s,e)=>s+(Number(e.amt)||0),0));
   const q=cuota!=null?cuota:cuotaMes, fijoAnio=_r2((B.mes+pm)*12+B.extra*2), tipo=pct!=null?pct:tipoRetencion(fijoAnio,q*14,y);
   meses.forEach(z=>{ if(z.ord)return;
@@ -15482,14 +12827,12 @@ function anioSueldo(y){
     const nt=_r2(z.cob-z.cuotas-z.cob*tipo/100);
     if(b>0&&Math.abs(b-nt)<z.cob*0.25){ z.neto=b; z.irpf=_r2(z.cob-z.cuotas-b); z.banco=true; } else { z.irpf=_r2(z.cob*tipo/100); z.neto=_r2(z.cob-z.cuotas-z.irpf); } });
   const junta=L=>{ const M={}; L.forEach(z=>Object.keys(z.mot).forEach(k=>{ const o=M[k]=M[k]||{k,v:0,en:[]}; o.v=_r2(o.v+z.mot[k]); o.en.push({ym:z.ym,v:z.mot[k]}); }));
-    // los céntimos del redondeo, con la subida o el motivo más grande: no merecen un renglón
     const R=M.resto; if(R&&Math.abs(R.v)<0.5){ const d=Object.values(M).filter(o=>o!==R).sort((a,b)=>(/^sube:/.test(b.k)?1:0)-(/^sube:/.test(a.k)?1:0)||Math.abs(b.v)-Math.abs(a.v))[0]; if(d){d.v=_r2(d.v+R.v); delete M.resto;} }
     return Object.values(M).filter(o=>Math.abs(o.v)>0.0049).sort((a,b)=>(a.k==='resto')-(b.k==='resto')||Math.abs(b.v)-Math.abs(a.v)); };
   const notas=((cfg.porAnios||{})[y]||{}).notas||{}, FG=nomFechaGrupo(E);
   const poner=L=>L.map(o=>{ const t=anioMotivo(o,{y,est,p,C,FG,T}); return {k:o.k,v:o.v,t:t.t,nota:notas[o.k]||t.nota,mia:notas[o.k]||''}; });
   const tot=(L,k)=>_r2(L.reduce((s,z)=>s+(z[k]||0),0)), hasta=meses.filter(z=>z.m<=ult), L12=meses;
   const irreg=_r2(E.filter(x=>x.y===y).reduce((s,x)=>s+x.S.sent,0));
-  // un ingreso del mismo pagador que no está en ninguna nómina
   const sin=[]; E.filter(x=>x.y===y).forEach(x=>{ const N=_r2(x.S.dev-x.S.ded), L=(typeof incomeLog!=='undefined'?incomeLog:[]).filter(e=>e.cat==='nomina'&&String(e.date||'').slice(0,7)===x.ym);
     const s=_r2(L.reduce((t,e)=>t+(Number(e.amt)||0),0)-N); if(s<1)return; const e=L.find(z=>Math.abs((Number(z.amt)||0)-s)<0.02);
     if(e){ const k='sin:'+e.date+':'+s; sin.push({k,date:e.date,v:s,nota:notas[k]||'',mia:notas[k]||''}); } });
@@ -15501,7 +12844,6 @@ function anioSueldo(y){
   if(pm)lin.push({t:'Productividad fija',mes:pm,extra:null,anio:_r2(pm*12)});
   if(min)lin.push({t:'Semestral, al mínimo',nota:'dos pagos de '+_eur(min),mes:null,extra:null,anio:_r2(min*2)});
   const total=_r2(lin.reduce((s,l)=>s+l.anio,0)), I=iptAnio(y);
-  // la nómina de enero contra la tabla
   const pr=E.find(x=>x.y===y&&x.e), prueba=pr?{ym:pr.ym,ok:pr.e.ver===T.id&&Math.abs(pr.S.sb-T.sb[pr.e.g])<0.006,ver:pr.e.ver}:(ult?{ym:y+'-'+String(ult).padStart(2,'0'),ok:null}:null);
   const buena=E.find(x=>x.y===y&&x.e&&x.e.ver===T.id);
   return {y,estado,ult,tabla:{total:tabla,sube:T.sube,de:T.de,norma:T.norma,mia:!!T.mia},
@@ -15512,7 +12854,6 @@ function anioSueldo(y){
     renta:anioRenta(y,estado,{bruto:tot(L12,'cob'),cuotas:tot(L12,'cuotas'),irpf:tot(L12,'irpf'),irreg,ipt:I.total}),
     prod:{anio:String(y),pagos:C.pagos.map(z=>({k:z.k,ym:z.ym,importe:z.importe,tipo:z.tipo,origen:z.origen}))}};
 }
-// El nombre y la explicación de cada motivo
 function anioMotivo(o,c){
   const k=o.k, ms=[...new Set(o.en.filter(z=>Math.abs(z.v)>0.0049).map(z=>z.ym))], M=_lista(ms.map(_nMes)), d=ms.length?_nMes(ms[0]):'';
   const pagos=t=>{ const N={}; c.C.pagos.forEach(z=>{ if((t==='obj')===(z.tipo==='obj'))N[z.ym]=_r2((N[z.ym]||0)+z.importe); }); return _lista(Object.keys(N).sort().map(ym=>_nMes(ym)+' '+_eur(N[ym]))); };
@@ -15534,8 +12875,6 @@ function anioMotivo(o,c){
   if(/^otro:/.test(k))return {t:k.slice(5),nota:M};
   return {t:Math.abs(o.v)<1?'Redondeo':'Sin explicar',nota:M};
 }
-// Lo que retendría el pagador en enero, que solo cuenta el sueldo fijo
-// (escala de retenciones, mínimos y gastos del Reglamento del IRPF)
 const IRPF_RETENCION=[[0,0.19],[12450,0.24],[20200,0.30],[35200,0.37],[60000,0.45],[300000,0.47]];
 function tipoRetencion(R,cotiz,y){
   if(!(R>0))return 0;
@@ -15543,9 +12882,6 @@ function tipoRetencion(R,cotiz,y){
   const rn=Math.max(0,R-cotiz-IRPF_GASTOS-gd), base=Math.max(0,rn-irpfRedTrabajo(rn)), min=IRPF_MIN_BASE+(IRPF_MIN_DISC[disc]||0);
   return Math.round(Math.max(0,irpfEscalaCuota(base,IRPF_RETENCION)-irpfEscalaCuota(Math.min(min,base),IRPF_RETENCION))/R*10000)/100;
 }
-// La renta de ese año: la declarada, si ya está; la previsión completa, si el
-// año ha terminado; y del año en curso, solo la que sale del sueldo y la IPT.
-// Tus deducciones autonómicas: las que hayas puesto o, si no, las de tu última renta declarada
 function deducAutDe(y){
   const fc=fiscalCfg(); if(fc.deducAuton!=null)return Number(fc.deducAuton)||0;
   const a=Object.keys(fiscalDecls()).filter(z=>Number(z)<Number(y)).sort().pop(); return a?Number(fiscalDecl(a).deducAut)||0:0;
@@ -15558,8 +12894,6 @@ function anioRenta(y,estado,D){
   const F=irpfCalc(D.bruto-(fc.irregular?0.3*Math.min(D.irreg,300000):0)+D.ipt,edad,{ccaa:c.ccaa,discapacidad:disc,asistencia:c.asistencia,cotizaciones:D.cuotas,gastosExtra:gd,anio:y});
   return {v:_r2(Math.max(0,F.cuota-ded)-D.irpf),tipo:'trabajo'};
 }
-
-// ─── La IPT de cada año ─────────────────────────────────────────────
 function iptAnio(y){
   const c=pensionCfg(), pagas=Number(c.iptPagas)||14, de=z=>(typeof incomeLog!=='undefined'?incomeLog:[]).filter(x=>x.cat==='ipt'&&String(x.date||'').slice(0,4)===String(z)).map(x=>Number(x.amt)||0);
   const moda=L=>{ if(!L.length)return null; const n={}; L.forEach(v=>{const k=_r2(v).toFixed(2);n[k]=(n[k]||0)+1;}); return Number(Object.keys(n).sort((a,b)=>n[b]-n[a]||b-a)[0]); };
@@ -15569,8 +12903,6 @@ function iptAnio(y){
   return {tabla,paga,pagas,n:L.length,cob,falta,previsto:_r2((tabla||0)*pagas),total:_r2(cob+falta*una),dif:_r2(cob+falta*una-(tabla||0)*pagas),
     reval:revalSabida(y,'ipt')?pensionReval(y,'ipt'):null,cerrado:y<hY};
 }
-
-// ─── La jubilación con las tablas de cada año ───────────────────────
 function conTablasDe(y,o,fn){
   const c=pensionCfg(), g={iptMes:c.iptMes,grupo:c.grupo,fGrupo2:c.fGrupo2}, h={...CP_HABER_HOY};
   try{ Object.assign(CP_HABER_HOY,cpHaberes(y)); if(o.ipt!=null)c.iptMes=o.ipt; if(o.grupo){c.grupo=o.grupo;c.fGrupo2='';} return fn(); }
@@ -15588,7 +12920,6 @@ function anioPension(y){
   if(y>ANIO_CERO){ const a=((cfg.porAnios||{})[y-1]||{}).pens||anioPension(y-1);
     ini={t:'Con las tablas de '+(y-1),cp:a.forz.cp};
     const b=enY?foto(y,{grupo:c.grupoIni}):X, r=pensionReval(y,'cp');
-    // lo que sube por los haberes y, si algo más ha cambiado (tus datos), aparte
     const solo=_r2(a.forz.cp*(cpHaberes(y)[c.grupo]/cpHaberes(y-1)[c.grupo]));
     const porH=Math.abs(b.forz.cp-solo)<1?_r2(b.forz.cp-a.forz.cp):_r2(solo-a.forz.cp);
     mot.push({t:'Subida del '+_pct(r*100),nota:'de los haberes reguladores'+(revalSabida(y,'cp')?'':', a falta de la oficial'),v:porH});
@@ -15600,12 +12931,6 @@ function anioPension(y){
   const hr={}; [c.grupo,c.grupoIni].forEach(g=>{ if(g)hr[g]=H[g]; });
   return {y,hr,oficial:!!CP_HABERES[y],reval:pensionReval(y,'cp'),vol:X.vol,forz:X.forz,max:X.max,fin:X.fin,ini,motivos:mot,edadForzosa:c.edadForzosa,pagas:c.cpPagas||14};
 }
-
-// ─── El paso de año ─────────────────────────────────────────────────
-// Se mira al abrir. El 1 de enero: las tablas nuevas para toda la app, la IPT,
-// los trienios y los específicos de los puestos con su subida, la previsión del
-// año que empieza y la foto de la pensión del que termina. Lo guardado de un
-// año cerrado no se vuelve a tocar.
 function puestaAlDia(){
   let n=0; const hY=Number(todayISO().slice(0,4));
   ponTablas();
@@ -15614,22 +12939,17 @@ function puestaAlDia(){
   if(c.anio==null){c.anio=2026;n++;}
   while(c.anio<hY&&retTabla(c.anio+1)){ const k=retTabla(c.anio+1).idx/retTabla(c.anio).idx;
     c.lista.forEach(p=>{ if(Number(p.ce))p.ce=_r2(Number(p.ce)*k); }); c.trienios=_r2((Number(c.trienios)||0)*k); c.anio++; n++; }
-  // lo tuyo, de la última nómina cobrada con la tabla de este año
   const u=[...E].reverse().find(x=>x.e), uy=[...E].reverse().find(x=>x.e&&x.y===c.anio&&x.e.f>=0.9999);
   if(u&&u.e.tri&&JSON.stringify(c.triN)!==JSON.stringify(u.e.tri)){c.triN={...u.e.tri};n++;}
-  // valorado con esa tabla: si a mitad de año llega otra subida, tu puesto se sigue comparando con los demás en igualdad
   if(uy){ const p=c.lista.find(x=>x.propio), V=retImportes(uy.e,retTabla(c.anio));
     if(p&&p.grupo===uy.e.g&&Number(p.nivel)===uy.e.n&&Math.abs((Number(p.ce)||0)-V.ce)>0.004){p.ce=V.ce;n++;}
     if(Math.abs((Number(c.trienios)||0)-V.tri)>0.004){c.trienios=V.tri;n++;} }
   const cu=[...E].reverse().find(x=>x.S.cuenta>0); if(cu&&Math.abs((Number(c.prodMes)||0)-cu.S.cuenta)>0.004){c.prodMes=cu.S.cuenta;n++;}
-  const ps=_r2(prodSemDe()*2); if(Math.abs((Number(c.prodExtraAnio)||0)-ps)>0.004){c.prodExtraAnio=ps;n++;}   // para la app de siempre
-  // la IPT y el haber regulador
+  const ps=_r2(prodSemDe()*2); if(Math.abs((Number(c.prodExtraAnio)||0)-ps)>0.004){c.prodExtraAnio=ps;n++;}
   if(pc.iptAnio==null){pc.iptAnio=2026;n++;}
   while(pc.iptAnio<hY&&Number(pc.iptMes)>0){ const t=iptAnio(pc.iptAnio+1), v=t.paga||(revalSabida(pc.iptAnio+1,'ipt')?t.tabla:null); if(!v)break; pc.iptMes=v; pc.iptAnio++; n++; }
   if(Math.abs((Number(pc.haberReg)||0)-(CP_HABER_HOY[pc.grupo]||0))>0.004){pc.haberReg=CP_HABER_HOY[pc.grupo];pc.haberRegAnio=CP_TOPE.y;n++;}
-  // una vez: el día del cambio de grupo que sale de tus nóminas
   if(!pc.f2nom){ const G=nomFechaGrupo(E); if(G&&G.fecha&&G.g===pc.grupo&&pc.fGrupo2&&G.fecha!==pc.fGrupo2&&Math.abs(isoDias(G.fecha,pc.fGrupo2))<=120)pc.fGrupo2=G.fecha; pc.f2nom=true; n++; }
-  // los años
   cfg.porAnios=cfg.porAnios||{};
   const ys=[...new Set(E.map(x=>x.y).concat([hY]))].filter(y=>y>=ANIO_CERO&&y<=hY&&retTabla(y)).sort();
   ys.forEach(y=>{ const A=cfg.porAnios[y]=cfg.porAnios[y]||{};
@@ -15637,15 +12957,13 @@ function puestaAlDia(){
     if(y<hY&&!A.pens){ const f=anioPension(y); if(f){A.pens=f;n++;} } });
   return n;
 }
-// Qué pestañas hay: los años con nóminas, el que está en curso y, si ya se sabe su tabla, el que viene
 function aniosLista(){
   const hY=Number(todayISO().slice(0,4)), E=nomEstados(), S=new Set(E.map(x=>x.y).filter(y=>y>=ANIO_CERO&&retTabla(y)));
-  Object.keys(cfg.porAnios||{}).forEach(y=>{ y=Number(y); if(y>=ANIO_CERO&&y<hY&&cfg.porAnios[y].prev&&retTabla(y))S.add(y); });   // aunque no hayas subido ninguna nómina de ese año
+  Object.keys(cfg.porAnios||{}).forEach(y=>{ y=Number(y); if(y>=ANIO_CERO&&y<hY&&cfg.porAnios[y].prev&&retTabla(y))S.add(y); });
   if(retTabla(hY))S.add(hY); if(retTabla(hY+1))S.add(hY+1);
   const falta=!retTabla(hY)?hY:null, mes=Number(todayISO().slice(5,7));
   return {hoy:hY,falta,sigue:!retTabla(hY+1)&&mes>=11?hY+1:null,anios:[...S].sort((a,b)=>b-a).map(y=>({y,estado:y<hY?'cerrado':(y===hY?'curso':'futuro')}))};
 }
-// Cómo acabó un año respecto a su tabla de enero (una subida extra aprobada a mitad de año cuenta para la siguiente)
 function retFin(y){ const u=[...nomEstados()].reverse().find(x=>x.e&&x.y===Number(y)); return u&&u.e.f>1.0001?u.e.f:1; }
 function setTablaAnio(y,sube,cp,ipt){
   y=Number(y); const num=v=>{ const s=String(v==null?'':v).trim().replace(',','.'); return s===''||!isFinite(Number(s))?null:Number(s); };
@@ -15660,11 +12978,9 @@ function setAnioPrev(y,o){
   if(o.g)p.g=o.g; if(o.n)p.n=Math.max(1,Math.min(30,Math.round(o.n))); ['ce','prodMes','prodSem'].forEach(k=>{ if(o[k]!=null&&isFinite(o[k]))p[k]=_r2(o[k]); });
   if(o.tri){ p.tri={}; Object.keys(o.tri).forEach(g=>{ const v=Math.round(Number(o.tri[g])||0); if(v>0)p.tri[g]=v; }); p.triImp=null; }
   p.mano=true; A.prev=p;
-  // el mínimo del semestre que escribes vale también para los años que vengan
   if(o.prodSem!=null&&y>=Number(todayISO().slice(0,4)))puestosCfg().prodSemFijo=_r2(o.prodSem);
   return true;
 }
-// Los pagos de productividad que la nómina no distingue y que nadie ha confirmado
 function prodSinClasificar(){ const o={n:0,anios:[]}; prodPagosPorAnio().filter(P=>Number(P.anio)>=ANIO_CERO).forEach(P=>{ const k=prodClasifAnio(P).pagos.filter(x=>x.origen==='propuesto').length; if(k){o.n+=k;o.anios.push(P.anio);} }); o.anios.sort(); return o; }
 function confirmaProd(y){ const P=prodPagosPorAnio().find(z=>z.anio===String(y)); if(!P)return false; const T={...prodTipos()}; prodClasifAnio(P).pagos.forEach(x=>{ if(x.origen==='propuesto')T[x.k]=x.tipo; }); puestosCfg().prodTipos=T; return true; }
 function setAnioNotas(y,N){
@@ -15673,28 +12989,17 @@ function setAnioNotas(y,N){
   if(!Object.keys(A.notas).length)delete A.notas;
   return true;
 }
-
-
-// ════════════════════════════════════════════════════════════════════
-// v174 · VALORES DE UNA VEZ
-// ════════════════════════════════════════════════════════════════════
-// Saldos, valor liquidativo de los fondos, precio de las acciones y efectivo de
-// los brókers, todo en una pasada. De una acción se da el precio en su moneda y
-// aquí se reparte por bróker con los títulos que hay en cada uno: así, con una
-// cotización se pone al día aunque la tengas en dos sitios.
 function titulosPorBroker(id){
   const xt=(cfg.brokers||[]).find(b=>/xtb/i.test(b.name||'')), dg=(cfg.brokers||[]).find(b=>/degiro|flatex/i.test(b.name||''));
   const P=stockPartes(id), con=(P.partes||[]).map(p=>p.brk).filter(Boolean); let nx=0,nr=0;
   transactions.forEach(t=>{ if(t.stockId!==id||(t.type!=='buy'&&t.type!=='sell'))return; const n=(t.type==='buy'?1:-1)*(Number(t.shares)||0); if(/xtb/i.test(String(t.src||'')))nx+=n; else nr+=n; });
   const tot=nx+nr, nom=b=>((cfg.brokers||[]).find(x=>x.id===b)||{}).name||'';
   if(!(tot>1e-6))return [];
-  // lo que se compró en un bróker y se vendió en otro, o sin bróker claro: todo a uno
   if(nx<-1e-6||nr<-1e-6||!xt){ const b=con[0]||(xt&&nx>nr?xt.id:'')||(dg?dg.id:((cfg.brokers||[])[0]||{}).id)||''; return [{brk:b,name:nom(b),n:tot}]; }
   const otro=con.find(b=>b!==xt.id)||(dg?dg.id:'')||'', out=[];
   if(nr>1e-6)out.push({brk:otro,name:nom(otro),n:nr}); if(nx>1e-6)out.push({brk:xt.id,name:nom(xt.id),n:nx});
   return out;
 }
-// Cuántos dólares o libras es un euro: lo último que se sabe, de tus valores o de tus operaciones
 function cambiosEuro(){
   const out={}, mira=(m,v,f)=>{ v=Number(v); if(!m||m==='EUR'||!(v>0)||!f)return; if((m==='GBP'||m==='GBX')&&v>10)v/=100; if(m==='GBX')m='GBP'; if(!out[m]||f>=out[m].f)out[m]={v,f}; };
   transactions.forEach(t=>mira(t.currency,t.rate,t.date)); balanceLog.forEach(b=>mira(b.currency||b.mon,b.rate||b.fx,b.date));
@@ -15706,12 +13011,10 @@ function monedaAccion(s){
   if(p==='US'||/\.US$/i.test(t))return 'USD'; if(['GB','JE','GG','IM'].includes(p)||/\.UK$/i.test(t))return 'GBX';
   if(p==='CH')return 'CHF'; if(p==='SE')return 'SEK'; if(p==='NO')return 'NOK'; if(p==='DK')return 'DKK'; return 'EUR';
 }
-// Las carteras de DEGIRO y XTB traen, además del valor en euros, el precio en su
-// moneda: de ahí salen la moneda de cada acción y el cambio del día, sin pedirlos.
 const CAMBIO_CABE={EUR:[.98,1.02],USD:[.8,1.7],GBP:[.6,1.1],GBX:[60,110],CHF:[.8,1.25],SEK:[8,14],NOK:[8,15],DKK:[7.2,7.7],CAD:[1.2,1.9]};
 function aprendePrecios(L,date,brk){
   (L||[]).forEach(u=>{ const r=u.row||{}, k=u.stk; if(!k||!(r.eur>0))return; const cabe=(m,x)=>{const c=CAMBIO_CABE[m];return !!c&&x>=c[0]&&x<=c[1];};
-    let mon=null, fx=null;   // fx: cuántas unidades de la moneda del precio es un euro
+    let mon=null, fx=null;
     const q=r.px>0&&r.qty>0?r.px*r.qty/r.eur:null;
     if(r.mon&&r.loc>0){ const x=r.loc/r.eur; if(cabe(r.mon,x)){ mon=r.mon; fx=x; if(q&&r.mon==='GBP'&&cabe('GBX',q)){ mon='GBX'; fx=q; } } }
     if(!mon&&q){ const t=String(r.tick||k.tick||''), c=/\.US$/i.test(t)?['USD']:/\.UK$/i.test(t)?['GBX','GBP']:/\.(FR|DE|NL|ES|IT|BE|PT|FI|IE)$/i.test(t)?['EUR']:/\.CH$/i.test(t)?['CHF']:/\.SE$/i.test(t)?['SEK']:/\.NO$/i.test(t)?['NOK']:/\.DK$/i.test(t)?['DKK']:[]; mon=c.find(m=>cabe(m,q))||null; fx=mon?q:null; }
@@ -15720,7 +13023,6 @@ function aprendePrecios(L,date,brk){
     const b=balanceLog.find(x=>x.refType==='stock'&&x.refId===k.id&&x.date===date&&(x.brk||'')===(brk||'')); if(b&&r.px>0){ b.px=r.px; b.mon=mon; if(mon!=='EUR')b.fx=Math.round(fx*1e5)/1e5; }
   });
 }
-// Lo que hace falta para la tabla de valores y para el lector
 function valoresHoy(){
   const agg=getStockAggregates(), F={};
   (cfg.stocks||[]).forEach(s=>{ const a=agg[s.id]; if(!a||a.isClosed||!(a.totalShares>1e-6))return;
@@ -15735,13 +13037,11 @@ function valoresHoy(){
     brokers:(cfg.brokers||[]).map(b=>{const i=getBrokerInfo(b.id);return {id:b.id,name:b.name,v0:i.amount,f0:i.date};}),
     fondos:fon,acciones:Object.values(F).sort((a,b)=>b.v0-a.v0)};
 }
-// participaciones: las últimas apuntadas más las de las aportaciones posteriores
 function __LEG_LISTAS(id){
   const B=getBalanceEntries('fund',id), c=B.find(b=>Number(b.parts)>0), d=c?c.date:null, base=c?Number(c.parts):fundParts(id);
   const ap=transactions.filter(t=>t.type==='fund_aport'&&(t.fundId===id||t.stockId===id)&&d&&t.date>d), con=ap.filter(t=>Number(t.participaciones)>0);
   return {pa:Math.round((base+con.reduce((s,t)=>s+Number(t.participaciones),0))*1e6)/1e6,sinVL:ap.length-con.length};
 }
-// Apunta los valores. El mismo día y del mismo sitio, el nuevo sustituye al anterior.
 function aplicarValores(o){
   let n=0; const src=o.src||'mano';
   const pon=b=>{ const i=balanceLog.findIndex(x=>x.refType===b.refType&&x.refId===b.refId&&x.date===b.date&&(x.brk||'')===(b.brk||''));
@@ -15750,8 +13050,7 @@ function aplicarValores(o){
   Object.entries(o.cambios||{}).forEach(([m,v])=>{ v=Number(v); if(v>0){ cfg.cambios=cfg.cambios||{}; cfg.cambios[m]={v,f:okF(o.f)}; } });
   (o.filas||[]).forEach(x=>{ const date=okF(x.f||o.f);
     if(x.t==='acc'||x.t==='broker'||x.t==='debt'){ const a=Number(x.v); if(isFinite(a))pon({refType:x.t,refId:x.id,date,amount:_r2(a),src}); }
-    else if(x.t==='fund'){ const vl=Number(x.vl), pa=Number(x.pa); if(!(vl>0&&pa>0))return; const f=cfg.funds.find(z=>z.id===x.id); if(!f)return; if(!balanceLog.some(b=>b.refType==='fund'&&b.refId===x.id&&b.date>date))f.parts=pa;   // un certificado viejo no cambia las de hoy
-     
+    else if(x.t==='fund'){ const vl=Number(x.vl), pa=Number(x.pa); if(!(vl>0&&pa>0))return; const f=cfg.funds.find(z=>z.id===x.id); if(!f)return; if(!balanceLog.some(b=>b.refType==='fund'&&b.refId===x.id&&b.date>date))f.parts=pa;
       pon({refType:'fund',refId:x.id,date,amount:_r2(x.v>0?x.v:vl*pa),vl,parts:pa,src}); }
     else if(x.t==='stock'){ const s=cfg.stocks.find(z=>z.id===x.id); if(!s)return; if(x.mon)s.mon=x.mon;
       (x.partes||[]).forEach(p=>{ if(p.v>=0)pon({refType:'stock',refId:x.id,date,amount:_r2(p.v),src:'precio',...(p.brk?{brk:p.brk}:{}),px:x.px,mon:x.mon,...(x.mon&&x.mon!=='EUR'?{fx:x.fx}:{})}); }); }
@@ -15759,10 +13058,6 @@ function aplicarValores(o){
   });
   save(); return n;
 }
-
-// Lo que apuntaste a mano y ahora trae el extracto es el mismo dinero: mismo
-// importe, cinco días de margen y el del banco llegó después. Queda el del banco,
-// con tu categoría y tu nombre como alias.
 function casarApuntados(){
   let n=0; const D=s=>Date.parse(String(s).slice(0,10)), ts=id=>{const m=String(id).match(/_(\d{13})/);return m?+m[1]:0;}, ce=compExpenseIds(), ci=compIncomeIds();
   const une=(L,nom,sin,comp)=>{ const fuera=new Set(), us=new Set();
@@ -15776,11 +13071,55 @@ function casarApuntados(){
     return fuera.size?L.filter(x=>!fuera.has(x.id)):L; };
   expenseLog=une(expenseLog,'name','otro',ce); incomeLog=une(incomeLog,'desc','otro2',ci); if(n)save(); return n;
 }
-
-// ─── INIT ───────────────────────────────────────────────────────────
-// v169 · Solo en la app de siempre: en la versión nueva el motor va encerrado
-// (__LEG existe) y no pinta nada. Y si el motor no es de la misma versión que
-// la página, no se arranca: mejor un aviso que media app con datos a medias.
+const _f12=d=>Date.parse(d+'T12:00:00Z');
+function vlEnSerie(S,d){
+  const n=S.length; if(!n||d<S[0][0])return null; if(d>=S[n-1][0])return S[n-1][1];
+  let a=0,b=n-1; while(b-a>1){ const m=(a+b)>>1; if(S[m][0]<=d)a=m; else b=m; }
+  const h=(_f12(S[b][0])-_f12(S[a][0]))/864e5; if(h<=8)return S[a][1];
+  return S[a][1]*Math.pow(S[b][1]/S[a][1],(_f12(d)-_f12(S[a][0]))/864e5/h);
+}
+function vlDeFondo(id){
+  const B=navOf(id)||[], pr=[];
+  transactions.forEach(t=>{ if(t.type!=='fund_aport'||(t.fundId||t.stockId)!==id||!t.date)return; const v=Number(t.vlAdq)||(Number(t.participaciones)>0?(Number(t.amount)||0)/Number(t.participaciones):0); if(v>0)pr.push([t.date,v,1]); });
+  balanceLog.forEach(b=>{ if(b.refType!=='fund'||b.refId!==id||!b.date)return; const v=Number(b.vl)||(Number(b.parts)>0?(Number(b.amount)||0)/Number(b.parts):0); if(v>0)pr.push([b.date,v,0]); });
+  const O=pr.sort((x,y)=>x[0]<y[0]?-1:x[0]>y[0]?1:x[2]-y[2]).filter((x,i,L)=>i===L.length-1||L[i+1][0]!==x[0]); if(!B.length)return O.map(x=>[x[0],x[1]]);
+  const a=B[0][0], z=B[B.length-1][0], K=[]; O.forEach(x=>{ if(x[0]<a||x[0]>z)return; let r=x[1]/vlEnSerie(B,x[0]);
+    if(!x[2]&&K.length){ const p=K[K.length-1][1]; for(let i=B.length-1;i>=0&&B[i][0]>=isoMasDias(x[0],-6);i--){ if(B[i][0]>x[0])continue; const q=x[1]/B[i][1]; if(Math.abs(q-p)<Math.abs(r-p))r=q; } }
+    K.push([x[0],r]); });
+  const med=K.length?K.map(k=>k[1]).sort((x,y)=>x-y)[K.length>>1]:1, otra=Math.abs(med-1)>=.02;
+  const k=!otra?()=>1:d=>{ const n=K.length; if(d<=K[0][0])return K[0][1]; if(d>=K[n-1][0])return K[n-1][1]; let i=1; while(K[i][0]<d)i++; return K[i-1][1]+(K[i][1]-K[i-1][1])*(_f12(d)-_f12(K[i-1][0]))/(_f12(K[i][0])-_f12(K[i-1][0])); };
+  const S=O.filter(x=>x[0]<a).concat(B.map(b=>[b[0],b[1]*k(b[0])]),O.filter(x=>x[0]>z)).map(x=>[x[0],x[1]]); S.otra=otra; return S;
+}
+function partesDeFondo(f,S){
+  const A=transactions.filter(t=>t.type==='fund_aport'&&(t.fundId||t.stockId)===f.id&&t.date), P=[];
+  for(const t of A){ const n=Number(t.participaciones)||0, v=n?0:vlEnSerie(S,t.date); if(!n&&!v)return null; P.push([t.date,n||(Number(t.amount)||0)/v]); }
+  const suma=P.reduce((s,x)=>s+x[1],0), hoy=Number(fundParts(f.id))||suma; if(!(suma>0)||Math.abs(hoy/suma-1)>.06)return null;
+  return P.map(x=>[x[0],x[1]*hoy/suma]).sort((a,b)=>a[0]<b[0]?-1:a[0]>b[0]?1:0);
+}
+let _fDia={k:null,v:[]};
+function fondosDiaria(){
+  const F=(cfg.funds||[]), k=JSON.stringify([F.map(f=>{const m=navMeta(f.id)||{};return [f.id,f.parts,m.n,m.desde,m.hasta];}),transactions.filter(t=>t.type==='fund_aport').map(t=>[t.fundId||t.stockId,t.date,t.amount,t.participaciones,t.vlAdq]),balanceLog.filter(b=>b.refType==='fund').map(b=>[b.refId,b.date,b.amount,b.vl,b.parts])]);
+  if(_fDia.k===k)return _fDia.v; let v=[];
+  try{
+    const H=F.filter(f=>transactions.some(t=>t.type==='fund_aport'&&(t.fundId||t.stockId)===f.id)||(getFundVLInfo(f.id).amount||0)>0).map(f=>{ const S=vlDeFondo(f.id); return {S,P:S.length&&(navOf(f.id)||[]).length?partesDeFondo(f,S):null}; });
+    if(H.length&&H.every(h=>h.P)){
+      const ini=H.map(h=>h.P[0][0]).sort()[0], D=new Set(); H.forEach(h=>h.S.forEach(x=>{ if(x[0]>=ini)D.add(x[0]); }));
+      v=[...D].sort().map(d=>{ let t=0; for(const h of H){ let n=0; for(const p of h.P){ if(p[0]>d)break; n+=p[1]; } if(!n)continue; const q=vlEnSerie(h.S,d); if(q==null)return null; t+=n*q; } return {date:d,val:Math.round(t*100)/100,src:'saldo'}; }).filter(Boolean);
+    }
+  }catch(e){ fallo('fondosDiaria',e); v=[]; }
+  _fDia={k,v}; return v;
+}
+function fondosEnFecha(d){ const L=fondosDiaria(); if(!L.length||d<L[0].date)return null; let a=0,b=L.length-1; while(a<b){ const m=(a+b+1)>>1; if(L[m].date<=d)a=m; else b=m-1; } return L[a].val; }
+function totalesBrutos(){
+  let n=0; transactions.forEach(t=>{ if(t.type!=='buy'&&t.type!=='sell')return;
+    const c=Number(t.costs)||0, v=(Number(t.shares)||0)*(Number(t.price)||0), T=Number(t.total)||0;
+    if(c>0&&v>0&&Math.abs(T-v)>=.02&&Math.abs(T-(t.type==='buy'?v+c:v-c))<.02){ t.total=Math.round(v*100)/100; n++; } });
+  return n;
+}
+function capitalMedio(ini,flujos,d0,d1){
+  const t0=_f12(d0), dur=_f12(d1)-t0; if(!(dur>0))return ini;
+  return flujos.reduce((s,x)=>x.date>d0&&x.date<=d1?s+(x.amount||0)*(t0+dur-_f12(x.date))/dur:s,ini);
+}
 if(typeof __LEG==='undefined'){
 if(typeof MOTOR_ESPERADO!=='undefined'&&MOTOR_ESPERADO!==MOTOR_VERSION){ motorComprobar(MOTOR_VERSION); }
 else {
@@ -15789,7 +13128,6 @@ migrateFundIdent();
 try{detectarNoRecurrentes();}catch(e){console.warn('noRec',e);}
 restoreSectionStates();
 resetNominaConcepts();
-// Default the entry form to the current month
 (function(){
   const t=new Date();
   const fy=document.getElementById('fy'); if(fy)fy.value=t.getFullYear();
@@ -15809,8 +13147,6 @@ renderDegiroPanel();
 initTodayDates();
 wrapTables();
 initLayoutObserver();
-// v115 · Compactar la barra al bajar. Se usa un umbral con histéresis para que
-// no parpadee justo en el límite.
 (function(){
   const tb=document.querySelector('.topbar'); if(!tb)return;
   let compacta=false;
@@ -15822,6 +13158,5 @@ initLayoutObserver();
   window.addEventListener('scroll',on,{passive:true});
   on();
 })();
-
 }
 }
